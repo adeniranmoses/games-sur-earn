@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Coins, Loader2, ExternalLink, CheckCircle2 } from "lucide-react";
 import PartnerWalls from "@/components/gpt/PartnerWalls";
 import { ArcadeHub } from "@/components/games/ArcadeHub";
+import { Leaderboard } from "@/components/gpt/Leaderboard";
 
 interface Offer {
   id: string;
@@ -90,6 +91,11 @@ export default function EarnClient({
       {/* ── PARTNER OFFERWALL ROUTERS (BitLabs & CPX Research) ── */}
       <section>
         <PartnerWalls />
+      </section>
+
+      {/* ── TOP EARNERS LEADERBOARD BONUS RACE ── */}
+      <section>
+        <Leaderboard />
       </section>
 
       {/* ── OFFERS MARKETPLACE ── */}

@@ -4,6 +4,9 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
+import crypto from "crypto";
+
+const VALID_PAYOUT_METHODS = new Set(["GIFT_CARD", "CRYPTO", "BANK_TRANSFER"]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,13 +28,43 @@ export async function POST(req: NextRequest) {
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const { productId, payoutMethod, payoutAddress } = body;
 
-    if (!payoutMethod || !payoutAddress) {
+    if (!payoutMethod || !VALID_PAYOUT_METHODS.has(payoutMethod)) {
       return NextResponse.json(
-        { message: "Payout method and payout address (or recipient email) are required." },
+        { message: "Invalid payout method. Must be GIFT_CARD, CRYPTO, or BANK_TRANSFER." },
         { status: 400 }
+      );
+    }
+
+    const cleanAddress = typeof payoutAddress === "string" ? payoutAddress.trim() : "";
+    if (!cleanAddress || cleanAddress.length > 255) {
+      return NextResponse.json(
+        { message: "A valid payout address (or recipient email) is required." },
+        { status: 400 }
+      );
+    }
+
+    // Security: Verify user account is active and email-verified
+    const userRecord = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { emailVerified: true, accountStatus: true },
+    });
+
+    if (!userRecord) {
+      return NextResponse.json({ message: "User not found." }, { status: 404 });
+    }
+    if (userRecord.accountStatus !== "ACTIVE") {
+      return NextResponse.json(
+        { message: "Your account is not active for withdrawals." },
+        { status: 403 }
+      );
+    }
+    if (!userRecord.emailVerified) {
+      return NextResponse.json(
+        { message: "Please verify your email address before requesting a withdrawal." },
+        { status: 403 }
       );
     }
 
@@ -55,8 +88,11 @@ export async function POST(req: NextRequest) {
     } else {
       // Direct crypto or custom withdrawal minimum (e.g. 1000 Coins = $1.00 minimum)
       const requestedCoins = Number(body.coins);
-      if (!requestedCoins || requestedCoins < 1000) {
-        return NextResponse.json({ message: "Minimum redemption is 1,000 Coins ($1.00 USD)." }, { status: 400 });
+      if (!Number.isFinite(requestedCoins) || requestedCoins < 1000 || requestedCoins > 1_000_000) {
+        return NextResponse.json(
+          { message: "Redemption amount must be between 1,000 Coins ($1.00) and 1,000,000 Coins." },
+          { status: 400 }
+        );
       }
       coinsNeeded = Math.round(requestedCoins);
       rewardValue = coinsNeeded / 1000;
@@ -96,8 +132,8 @@ export async function POST(req: NextRequest) {
           type: "WITHDRAWAL_RESERVE",
           coins: coinsNeeded,
           status: "PENDING",
-          description: `Redemption requested: ${productTitle} to ${payoutAddress}`,
-          referenceId: `RED-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          description: `Redemption requested: ${productTitle} to ${cleanAddress}`,
+          referenceId: `RED-${crypto.randomUUID()}`,
         },
       });
 
@@ -110,7 +146,7 @@ export async function POST(req: NextRequest) {
           displayCurrency,
           rewardValue,
           payoutMethod,
-          payoutAddress,
+          payoutAddress: cleanAddress,
           status: "PENDING",
         },
       });

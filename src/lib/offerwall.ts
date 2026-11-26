@@ -128,9 +128,7 @@ export async function creditUser(params: CreditParams): Promise<CreditResult> {
         description,
         provider,
         externalTxId,
-        referenceId: `${provider.toUpperCase()}-${Date.now()}-${Math.floor(
-          Math.random() * 10000
-        )}`,
+        referenceId: `${provider.toUpperCase()}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
       },
     });
 
@@ -177,7 +175,7 @@ export async function creditUser(params: CreditParams): Promise<CreditResult> {
             status: "APPROVED",
             description: `10% referral commission from offer completion`,
             provider,
-            referenceId: `REF-${provider.toUpperCase()}-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+            referenceId: `REF-${provider.toUpperCase()}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
           },
         });
       }
@@ -235,7 +233,7 @@ export async function reversalUser(params: ReversalParams): Promise<CreditResult
         description,
         provider,
         externalTxId: reversalExternalId,
-        referenceId: `${provider.toUpperCase()}-REV-${Date.now()}`,
+        referenceId: `${provider.toUpperCase()}-REV-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
       },
     });
 

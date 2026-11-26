@@ -16,7 +16,7 @@ export async function GET() {
   }
 
   const userId = (session.user as any).id as string;
-  const appId = process.env.CPX_APP_ID || process.env.CPX_APP_KEY || "cpx_partner_preview";
+  const appId = process.env.CPX_APP_ID || "cpx_partner_preview";
   
   // CPX Research URL format:
   // https://offers.cpx-research.com/index.php?app_id={app_id}&ext_user_id={user_id}

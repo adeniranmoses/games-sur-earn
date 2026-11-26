@@ -4,14 +4,13 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   Play,
   PlayCircle,
-  Tv2,
   Loader2,
   Lock,
   Volume2,
   VolumeX,
   AlertTriangle,
-  ExternalLink,
 } from "lucide-react";
+import { AD_CONFIG, triggerLiveAd } from "@/lib/ads-config";
 
 interface AdTierInfo {
   tier: "STANDARD" | "GOLD" | "PREMIUM";
@@ -150,6 +149,16 @@ export default function AdsClient({
 
       activeSessionToken.current = token;
       requiredDurationRef.current = duration;
+
+      // If configured for real ad networks, attempt live SDK display first
+      if (AD_CONFIG.network !== "sample") {
+        const liveWatched = await triggerLiveAd();
+        if (liveWatched) {
+          setIsStarting(false);
+          await handleClaimReward(token);
+          return;
+        }
+      }
       elapsedSecondsRef.current = 0;
 
       setIsPlaying(true);

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Loader2, Coins, ShieldCheck, Sparkles, RefreshCw } from "lucide-react";
+import { Loader2, Coins, ShieldCheck, Sparkles } from "lucide-react";
 import { GameAdGateModal } from "./GameAdGateModal";
 import { AD_CONFIG } from "@/lib/ads-config";
 
@@ -10,7 +10,7 @@ export function CoinFlipGame() {
   const [wager, setWager] = useState<number>(50);
   const [mode, setMode] = useState<"FREE" | "WAGER">("FREE");
   const [isFlipping, setIsFlipping] = useState<boolean>(false);
-  const [resultOutcome, setResultOutcome] = useState<"HEADS" | "TAILS" | null>(null);
+  const [_resultOutcome, setResultOutcome] = useState<"HEADS" | "TAILS" | null>(null);
   const [rotation, setRotation] = useState<number>(0);
   const [freeFlipsRemaining, setFreeFlipsRemaining] = useState<number>(5);
   const [availableCoins, setAvailableCoins] = useState<number>(0);
@@ -40,7 +40,7 @@ export function CoinFlipGame() {
     }
   };
 
-  const handleFlip = async () => {
+  const handleFlip = async (adPassToken?: string) => {
     if (isFlipping) return;
     if (mode === "FREE" && freeFlipsRemaining <= 0) {
       setMessage({ type: "error", text: "No free flips left today. Switch to Coins wager mode!" });
@@ -62,6 +62,7 @@ export function CoinFlipGame() {
           choice,
           wager: mode === "WAGER" ? wager : 0,
           isFree: mode === "FREE",
+          adPassToken,
         }),
       });
 
@@ -266,9 +267,9 @@ export function CoinFlipGame() {
         isOpen={showAdModal}
         gameTitle="Free Coin Flip"
         gameIcon="🪙"
-        onAdCompleted={() => {
+        onAdCompleted={(adPassToken) => {
           setShowAdModal(false);
-          handleFlip();
+          handleFlip(adPassToken);
         }}
         onCancel={() => setShowAdModal(false)}
       />

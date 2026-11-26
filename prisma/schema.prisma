@@ -48,6 +48,7 @@ model User {
   verificationTokens   EmailVerificationToken[]
   passwordResetTokens  PasswordResetToken[]
   dailyAdWatches       DailyAdWatch[]
+  notifications        Notification[]
 
   @@index([email])
   @@index([referralCode])
@@ -366,4 +367,38 @@ enum AdTier {
   STANDARD
   GOLD
   PREMIUM
+}
+
+// ─────────────────────────────────────────────
+// NOTIFICATION MODEL
+// Persistent in-app notifications for users.
+// Created server-side on key events (raffle win,
+// leaderboard prize, redemption update, etc.)
+// ─────────────────────────────────────────────
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String                             // Short title, e.g. "🎉 You won a Raffle Prize!"
+  message   String                             // Full notification body
+  icon      String           @default("🔔")   // Emoji icon for the bell dropdown
+  isRead    Boolean          @default(false)
+  metadata  String?                            // Optional JSON: { coins, place, etc. }
+  createdAt DateTime         @default(now())
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+enum NotificationType {
+  RAFFLE_WIN           // User won a weekly raffle prize
+  LEADERBOARD_PRIZE    // User earned a daily leaderboard bonus
+  REDEMPTION_APPROVED  // Withdrawal / gift card payout approved
+  REDEMPTION_REJECTED  // Withdrawal rejected
+  QUEST_REWARD         // Quest reward credited
+  ADMIN_MESSAGE        // Platform-wide or targeted admin message
+  GENERAL              // Generic system notification
 }

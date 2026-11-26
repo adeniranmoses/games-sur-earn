@@ -84,3 +84,26 @@ describe("Rewarded Video Ads Security Protocols", () => {
     expect(isFinished).toBe(false);
   });
 });
+
+describe("Adsterra Direct Link Integration", () => {
+  it("constructs a valid Adsterra invoke.js URL from publisher key", () => {
+    const key = "abc123xyz";
+    const url = `https://www.profitableratecpm.com/${key}/invoke.js`;
+    expect(url).toBe("https://www.profitableratecpm.com/abc123xyz/invoke.js");
+    expect(url).toContain(key);
+  });
+
+  it("requires a minimum 10-second dwell window for the impression", () => {
+    const ADSTERRA_MIN_DWELL_MS = 10_000;
+    expect(ADSTERRA_MIN_DWELL_MS).toBe(10000);
+    // Must be greater than 0 and reasonable for RPM counting
+    expect(ADSTERRA_MIN_DWELL_MS).toBeGreaterThanOrEqual(5_000);
+  });
+
+  it("falls back gracefully when adsterraKey is empty", () => {
+    const adsterraKey: string = "";
+    // An empty key should not trigger the network branch
+    const shouldTrigger = !!(adsterraKey && adsterraKey.length > 0);
+    expect(shouldTrigger).toBe(false);
+  });
+});

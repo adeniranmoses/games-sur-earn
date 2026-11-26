@@ -92,7 +92,18 @@ export class BitLabsAdapter implements OfferwallProviderAdapter {
 
     // ── 3. HMAC-SHA1 Signature Verification ──────────────────────────────
     // rawBody must be the full request URL (req.url)
-    if (this.appSecret && rawBody && hash) {
+    if (!this.appSecret && process.env.NODE_ENV === "production") {
+      return { isValid: false, reason: "BITLABS_APP_SECRET is not configured" };
+    }
+
+    if (this.appSecret) {
+      if (!hash) {
+        return { isValid: false, reason: "Missing hash parameter" };
+      }
+      if (!rawBody) {
+        return { isValid: false, reason: "Missing raw request URL for signature verification" };
+      }
+
       const hashIndex = rawBody.indexOf("&hash=");
       if (hashIndex === -1) {
         return { isValid: false, reason: "No &hash= parameter found in URL" };
@@ -115,10 +126,8 @@ export class BitLabsAdapter implements OfferwallProviderAdapter {
       } catch {
         return { isValid: false, reason: "Invalid hash format" };
       }
-    } else if (this.appSecret && !hash) {
-      return { isValid: false, reason: "Missing hash parameter" };
     }
-    // If appSecret is not configured (dev mode), skip signature check
+    // If appSecret is not configured in local dev/test mode, skip signature check
 
     // ── 4. Parse coin value ───────────────────────────────────────────────
     // BitLabs `val` is already in your virtual currency (coins) if configured

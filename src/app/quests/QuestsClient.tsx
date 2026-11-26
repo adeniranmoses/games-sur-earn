@@ -45,6 +45,7 @@ export default function QuestsClient({
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [verifyingQuests, setVerifyingQuests] = useState<Record<string, number>>({});
+  const [visitTokens, setVisitTokens] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -74,7 +75,14 @@ export default function QuestsClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ questId, action: "visit" }),
-      }).catch(() => {});
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.visitToken) {
+            setVisitTokens((prev) => ({ ...prev, [questId]: d.visitToken }));
+          }
+        })
+        .catch(() => {});
     } catch {}
 
     window.open(url, "_blank", "noopener,noreferrer");
@@ -124,7 +132,7 @@ export default function QuestsClient({
       const res = await fetch("/api/quests/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ questId }),
+        body: JSON.stringify({ questId, visitToken: visitTokens[questId] }),
       });
       const data = await res.json();
 

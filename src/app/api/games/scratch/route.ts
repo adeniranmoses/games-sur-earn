@@ -4,6 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
+import { isGameAdGateEnabled, verifyAndConsumeGamePassToken } from "@/lib/ad-gate";
 import {
   MAX_SCRATCHES_PER_DAY,
   SCRATCH_PRIZES,
@@ -20,7 +21,14 @@ function getTodayStartUTC(): Date {
 }
 
 function getSecret(): string {
-  return process.env.NEXTAUTH_SECRET || "fallback_scratch_secret_123456";
+  const secret = process.env.NEXTAUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("NEXTAUTH_SECRET is required in production for secure token signing.");
+    }
+    return "dev_scratch_fallback_secret_not_for_prod";
+  }
+  return secret;
 }
 
 // In-memory set to prevent nonce reuse in claim
@@ -80,6 +88,13 @@ export async function POST(req: NextRequest) {
     const todayStart = getTodayStartUTC();
 
     if (action === "start") {
+      if (isGameAdGateEnabled()) {
+        const gate = verifyAndConsumeGamePassToken(body.adPassToken, userId);
+        if (!gate.valid) {
+          return NextResponse.json({ success: false, message: gate.reason }, { status: 403 });
+        }
+      }
+
       // Check remaining daily scratches
       const count = await prisma.walletTransaction.count({
         where: {
@@ -244,6 +259,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ message: "Invalid action." }, { status: 400 });
   } catch (err: any) {
     console.error("[ScratchGame] Error:", err.message);
+    if (err.code === "P2002" || err.message?.includes("already been claimed")) {
+      return NextResponse.json({ message: "This scratch card has already been claimed." }, { status: 409 });
+    }
     return NextResponse.json(
       { message: err.message || "An unexpected error occurred." },
       { status: 500 }

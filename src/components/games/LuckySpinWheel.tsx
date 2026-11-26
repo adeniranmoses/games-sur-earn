@@ -70,7 +70,7 @@ export function LuckySpinWheel() {
     }
   };
 
-  const executeSpin = async () => {
+  const executeSpin = async (adPassToken?: string) => {
     if (isSpinning || remainingSpins <= 0) return;
 
     setIsSpinning(true);
@@ -81,6 +81,7 @@ export function LuckySpinWheel() {
       const res = await fetch("/api/games/spin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adPassToken }),
       });
 
       const data: SpinResponse = await res.json();
@@ -287,9 +288,9 @@ export function LuckySpinWheel() {
         isOpen={showAdModal}
         gameTitle="Lucky Spin Wheel"
         gameIcon="🎡"
-        onAdCompleted={() => {
+        onAdCompleted={(adPassToken) => {
           setShowAdModal(false);
-          executeSpin();
+          executeSpin(adPassToken);
         }}
         onCancel={() => setShowAdModal(false)}
       />

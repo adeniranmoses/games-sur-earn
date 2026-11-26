@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Loader2, Sparkles, RefreshCw, Trophy, Gift } from "lucide-react";
+import { Loader2, Sparkles, Trophy, Gift } from "lucide-react";
 import { GameAdGateModal } from "./GameAdGateModal";
 import { AD_CONFIG } from "@/lib/ads-config";
 
@@ -15,7 +15,7 @@ interface ScratchPrize {
 export function ScratchCardGame() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [remainingScratches, setRemainingScratches] = useState<number>(3);
-  const [isScratching, setIsScratching] = useState<boolean>(false);
+  
   const [scratchedPercent, setScratchedPercent] = useState<number>(0);
   const [prize, setPrize] = useState<ScratchPrize | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
@@ -91,7 +91,7 @@ export function ScratchCardGame() {
   };
 
   // Request new scratch card from server
-  const startNewCard = async () => {
+  const startNewCard = async (adPassToken?: string) => {
     if (isGenerating || remainingScratches <= 0) return;
     setIsGenerating(true);
     setPrize(null);
@@ -105,7 +105,7 @@ export function ScratchCardGame() {
       const res = await fetch("/api/games/scratch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "start" }),
+        body: JSON.stringify({ action: "start", adPassToken }),
       });
       const data = await res.json();
 
@@ -354,9 +354,9 @@ export function ScratchCardGame() {
         isOpen={showAdModal}
         gameTitle="Scratch & Win"
         gameIcon="🎟️"
-        onAdCompleted={() => {
+        onAdCompleted={(adPassToken) => {
           setShowAdModal(false);
-          startNewCard();
+          startNewCard(adPassToken);
         }}
         onCancel={() => setShowAdModal(false)}
       />

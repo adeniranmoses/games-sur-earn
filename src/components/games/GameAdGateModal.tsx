@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Loader2, Play, Volume2, VolumeX, ShieldCheck, Sparkles, X } from "lucide-react";
-import { AD_CONFIG } from "@/lib/ads-config";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Loader2, Volume2, VolumeX, Sparkles } from "lucide-react";
+import { AD_CONFIG, triggerLiveAd } from "@/lib/ads-config";
 
 interface GameAdGateModalProps {
   isOpen: boolean;
   gameTitle: string;
   gameIcon?: string;
-  onAdCompleted: () => void;
+  onAdCompleted: (adPassToken?: string) => void;
   onCancel: () => void;
 }
 
@@ -17,29 +17,28 @@ const SAMPLE_ADS = [
     title: "⚔️ Raid of Champions: Fantasy MMO",
     sponsor: "Epic Game Studios &bull; Verified Partner",
     videoSrc: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    duration: 10,
+    duration: 15,
   },
   {
     title: "🚀 Starfield Odyssey: Infinite Galaxy",
     sponsor: "Top Cloud Games &bull; Direct Sponsor",
     videoSrc: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-    duration: 10,
+    duration: 15,
   },
   {
     title: "🏎️ Nitro Speed: Hyper Street Racer",
     sponsor: "Mobile Arcade Network &bull; Verified",
     videoSrc: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
-    duration: 10,
+    duration: 15,
   },
 ];
 
-export function GameAdGateModal({
-  isOpen,
+function GameAdGateModalContent({
   gameTitle,
   gameIcon = "🎮",
   onAdCompleted,
   onCancel,
-}: GameAdGateModalProps) {
+}: Omit<GameAdGateModalProps, "isOpen">) {
   const [adIndex] = useState(() => Math.floor(Math.random() * SAMPLE_ADS.length));
   const activeAd = SAMPLE_ADS[adIndex];
 
@@ -48,16 +47,81 @@ export function GameAdGateModal({
   const [isMuted, setIsMuted] = useState<boolean>(true);
   const [isPausedDueToBlur, setIsPausedDueToBlur] = useState<boolean>(false);
   const [isClaiming, setIsClaiming] = useState<boolean>(false);
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const elapsedRef = useRef<number>(0);
+  const sessionTokenRef = useRef<string | null>(null);
+  const rewardEligibleRef = useRef<boolean>(true);
+  const startPromiseRef = useRef<Promise<void> | null>(null);
+  const onAdCompletedRef = useRef(onAdCompleted);
+  const hasFinishedRef = useRef(false);
+
+  useEffect(() => {
+    onAdCompletedRef.current = onAdCompleted;
+  }, [onAdCompleted]);
+
+  const finishAdAndUnlock = useCallback(async (isLiveAd = false) => {
+    if (hasFinishedRef.current) return;
+    hasFinishedRef.current = true;
+    setIsClaiming(true);
+
+    let adPassToken: string | undefined;
+
+    try {
+      if (startPromiseRef.current) {
+        await startPromiseRef.current;
+      }
+
+      const token = sessionTokenRef.current;
+      if (token) {
+        // Attempt to claim +50 coins ad reward if user hasn't hit today's ad cap
+        if (rewardEligibleRef.current) {
+          const res = await fetch("/api/ads/watch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "claim", sessionToken: token }),
+          });
+          const data = await res.json();
+          if (res.ok && data.gamePassToken) {
+            adPassToken = data.gamePassToken;
+          }
+          if (data.coinsEarned) {
+            window.dispatchEvent(
+              new CustomEvent("balance-updated", {
+                detail: { coinsDelta: data.coinsEarned },
+              })
+            );
+          }
+        }
+
+        // Fallback to game_pass-only unlock if coin cap reached or live ad ended early
+        if (!adPassToken) {
+          const passRes = await fetch("/api/ads/watch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "game_pass",
+              sessionToken: token,
+              isLiveAd: isLiveAd === true,
+            }),
+          });
+          const passData = await passRes.json();
+          if (passRes.ok && passData.gamePassToken) {
+            adPassToken = passData.gamePassToken;
+          }
+        }
+      }
+    } catch {
+      // Network error handled by downstream game API gate validation
+    } finally {
+      setIsClaiming(false);
+      onAdCompletedRef.current(adPassToken);
+    }
+  }, []);
 
   // Anti-tamper: pause if user switches browser tabs
   useEffect(() => {
-    if (!isOpen) return;
-
     const handleVisibilityChange = () => {
       if (document.hidden) {
         setIsPausedDueToBlur(true);
@@ -73,45 +137,39 @@ export function GameAdGateModal({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isOpen]);
+  }, []);
 
-  // Start watch session
+  // Start watch session on mount
   useEffect(() => {
-    if (!isOpen) return;
-
     let mounted = true;
     elapsedRef.current = 0;
-    setProgress(0);
-    setSecondsLeft(activeAd.duration);
-    setIsClaiming(false);
+    hasFinishedRef.current = false;
 
     // Call server to initiate ad watch session token
-    fetch("/api/ads/watch", {
+    startPromiseRef.current = fetch("/api/ads/watch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "start", tier: "STANDARD" }),
+      body: JSON.stringify({ action: "start", tier: "STANDARD", forGame: true }),
     })
       .then((res) => res.json())
       .then((data) => {
         if (!mounted) return;
         if (data.sessionToken) {
-          setSessionToken(data.sessionToken);
+          sessionTokenRef.current = data.sessionToken;
+        }
+        if (typeof data.rewardEligible === "boolean") {
+          rewardEligibleRef.current = data.rewardEligible;
         }
       })
       .catch(() => {});
 
-    // Option: Trigger Monetag Rewarded Interstitial SDK if loaded on window
-    if (AD_CONFIG.network === "monetag" && AD_CONFIG.monetagZoneId) {
-      const zoneFnName = `show_${AD_CONFIG.monetagZoneId}`;
-      if (typeof (window as any)[zoneFnName] === "function") {
-        (window as any)[zoneFnName]()
-          .then(() => {
-            if (mounted) finishAdAndUnlock();
-          })
-          .catch((err: any) => {
-            console.warn("[Monetag] Interstitial dismissed or fallback needed:", err);
-          });
-      }
+    // Trigger Live Ad Network (Monetag / AdSense H5 / Adsterra) if active
+    if (AD_CONFIG.network !== "sample") {
+      triggerLiveAd().then((completed) => {
+        if (completed && mounted) {
+          finishAdAndUnlock(true);
+        }
+      });
     }
 
     // Auto-play video
@@ -142,37 +200,7 @@ export function GameAdGateModal({
       mounted = false;
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isOpen]);
-
-  const finishAdAndUnlock = async () => {
-    setIsClaiming(true);
-
-    try {
-      if (sessionToken) {
-        // Attempt to claim +50 coins ad reward
-        const res = await fetch("/api/ads/watch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "claim", sessionToken }),
-        });
-        const data = await res.json();
-        if (data.coinsEarned) {
-          window.dispatchEvent(
-            new CustomEvent("balance-updated", {
-              detail: { coinsDelta: data.coinsEarned },
-            })
-          );
-        }
-      }
-    } catch {
-      // Continue even if network glitch occurs so user gets their game
-    } finally {
-      setIsClaiming(false);
-      onAdCompleted();
-    }
-  };
-
-  if (!isOpen) return null;
+  }, [activeAd.duration, finishAdAndUnlock]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
@@ -211,7 +239,7 @@ export function GameAdGateModal({
             playsInline
             muted={isMuted}
             autoPlay
-            onEnded={finishAdAndUnlock}
+            onEnded={() => finishAdAndUnlock(false)}
             className="w-full h-full object-cover"
           />
 
@@ -280,4 +308,9 @@ export function GameAdGateModal({
       </div>
     </div>
   );
+}
+
+export function GameAdGateModal(props: GameAdGateModalProps) {
+  if (!props.isOpen) return null;
+  return <GameAdGateModalContent {...props} />;
 }

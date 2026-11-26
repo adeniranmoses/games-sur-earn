@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
 import { evaluateCoinFlip } from "@/lib/games";
+import { isGameAdGateEnabled, verifyAndConsumeGamePassToken } from "@/lib/ad-gate";
 import crypto from "crypto";
 
 const MAX_FREE_FLIPS_PER_DAY = 5;
@@ -70,10 +71,17 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { choice, wager = 0, isFree = false } = body;
+    const { choice, wager = 0, isFree = false, adPassToken } = body;
 
     if (!choice || !["HEADS", "TAILS"].includes(choice)) {
       return NextResponse.json({ message: "Please choose HEADS or TAILS." }, { status: 400 });
+    }
+
+    if (isFree && isGameAdGateEnabled()) {
+      const gate = verifyAndConsumeGamePassToken(adPassToken, userId);
+      if (!gate.valid) {
+        return NextResponse.json({ success: false, message: gate.reason }, { status: 403 });
+      }
     }
 
     const wagerAmount = Math.max(0, Math.floor(Number(wager)));
@@ -129,7 +137,7 @@ export async function POST(req: NextRequest) {
             status: "APPROVED",
             description: `Free Coin Flip: ${isWin ? `Won +${coinsEarned} Coins` : "Missed"} (${choice} vs ${outcome})`,
             provider: "arcade_coinflip",
-            referenceId: `COINFLIP-FREE-${userId}-${nonce}`,
+            referenceId: `COINFLIP-FREE-${userId}-${nonce}-${crypto.randomBytes(4).toString("hex")}`,
           },
         });
 
@@ -153,7 +161,7 @@ export async function POST(req: NextRequest) {
         // Deduct wager
         let newBalance = wallet.availableCoins - wagerAmount;
         const profit = isWin ? Math.floor(wagerAmount * 0.95) : -wagerAmount; // 1.95x multiplier
-        const payout = isWin ? wagerAmount + profit : 0;
+        // payout calculated in ledger
 
         if (isWin) {
           const updated = await tx.wallet.update({
@@ -184,7 +192,7 @@ export async function POST(req: NextRequest) {
               ? `Coin Flip Wager (${wagerAmount} Coins): Won +${profit} Coins net profit (${choice} vs ${outcome})`
               : `Coin Flip Wager (${wagerAmount} Coins): Lost (${choice} vs ${outcome})`,
             provider: "arcade_coinflip",
-            referenceId: `COINFLIP-WAGER-${userId}-${nonce}`,
+            referenceId: `COINFLIP-WAGER-${userId}-${nonce}-${crypto.randomBytes(4).toString("hex")}`,
           },
         });
 

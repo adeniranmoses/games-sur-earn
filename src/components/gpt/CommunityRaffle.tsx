@@ -2,14 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  Trophy,
   Ticket,
   Clock,
   Sparkles,
-  Award,
   ChevronRight,
   TrendingUp,
-  CheckCircle2,
   Users,
 } from "lucide-react";
 import Link from "next/link";

@@ -47,18 +47,29 @@ export async function GET() {
 
     const completedQuestIds = new Set(completions.map((c) => c.questId));
 
-    // Calculate streak status
+    // Calculate streak status using UTC calendar days (matches /api/quests/claim)
     const now = new Date();
     let streakCanClaim = true;
     let hoursUntilNextStreak = 0;
 
     if (user?.lastStreakClaimedAt) {
-      const msSinceLastClaim = now.getTime() - new Date(user.lastStreakClaimedAt).getTime();
-      const hoursSinceLastClaim = msSinceLastClaim / (1000 * 60 * 60);
+      const lastDate = new Date(user.lastStreakClaimedAt);
+      const currentDayUtc = Math.floor(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / 86400000
+      );
+      const lastClaimDayUtc = Math.floor(
+        Date.UTC(lastDate.getUTCFullYear(), lastDate.getUTCMonth(), lastDate.getUTCDate()) / 86400000
+      );
 
-      if (hoursSinceLastClaim < 24) {
+      if (currentDayUtc === lastClaimDayUtc) {
         streakCanClaim = false;
-        hoursUntilNextStreak = Math.ceil(24 - hoursSinceLastClaim);
+        const nextMidnightUtc = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
+        );
+        hoursUntilNextStreak = Math.max(
+          1,
+          Math.ceil((nextMidnightUtc.getTime() - now.getTime()) / (1000 * 60 * 60))
+        );
       }
     }
 

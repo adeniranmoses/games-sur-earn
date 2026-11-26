@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { LuckySpinWheel } from "./LuckySpinWheel";
 import { ScratchCardGame } from "./ScratchCardGame";
 import { CoinFlipGame } from "./CoinFlipGame";
-import { Gamepad2, Sparkles } from "lucide-react";
+import { Gamepad2 } from "lucide-react";
 
 type ArcadeGameTab = "spin" | "scratch" | "coinflip";
 

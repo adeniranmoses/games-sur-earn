@@ -4,6 +4,42 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
+import crypto from "crypto";
+
+function getQuestSecret(): string {
+  const secret = process.env.NEXTAUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("NEXTAUTH_SECRET is required in production for secure token signing.");
+    }
+    return "dev_quest_fallback_secret_not_for_prod";
+  }
+  return secret;
+}
+
+function signVisitToken(userId: string, questId: string, timestamp: number): string {
+  const secret = getQuestSecret();
+  const payload = Buffer.from(JSON.stringify({ userId, questId, timestamp })).toString("base64url");
+  const hmac = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  return `${payload}.${hmac}`;
+}
+
+function verifyVisitToken(token: string, expectedUserId: string, expectedQuestId: string): number | null {
+  try {
+    const [payloadB64, receivedHmac] = token.split(".");
+    if (!payloadB64 || !receivedHmac) return null;
+    const secret = getQuestSecret();
+    const expectedHmac = crypto.createHmac("sha256", secret).update(payloadB64).digest("hex");
+    if (!crypto.timingSafeEqual(Buffer.from(receivedHmac, "hex"), Buffer.from(expectedHmac, "hex"))) {
+      return null;
+    }
+    const { userId, questId, timestamp } = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    if (userId !== expectedUserId || questId !== expectedQuestId || !timestamp) return null;
+    return Number(timestamp);
+  } catch {
+    return null;
+  }
+}
 
 // Cache to track task visit timestamps for click-through verification
 const questClickCache = new Map<string, number>();
@@ -57,10 +93,13 @@ export async function POST(req: NextRequest) {
 
     // ── Handle Action: VISIT (Record click timestamp for verification delay) ──
     if (action === "visit") {
-      questClickCache.set(`${userId}:${quest.id}`, Date.now());
+      const visitNow = Date.now();
+      questClickCache.set(`${userId}:${quest.id}`, visitNow);
+      const visitToken = signVisitToken(userId, quest.id, visitNow);
       return NextResponse.json({
         message: `Task opened. Please wait 15 seconds before claiming your reward.`,
         questId: quest.id,
+        visitToken,
       });
     }
 
@@ -138,7 +177,7 @@ export async function POST(req: NextRequest) {
                 coins: quest.rewardAmount,
                 status: "APPROVED",
                 description: `Daily Streak Check-in Day ${nextStreak}`,
-                referenceId: `STRK-${user.id}-${Date.now()}`,
+                referenceId: `STRK-${user.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
               },
             });
           }
@@ -189,7 +228,7 @@ export async function POST(req: NextRequest) {
                 coins: quest.rewardAmount,
                 status: "APPROVED",
                 description: "Daily Streak Check-in Day 1",
-                referenceId: `STRK-${user.id}-${Date.now()}`,
+                referenceId: `STRK-${user.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
               },
             });
           }
@@ -235,7 +274,10 @@ export async function POST(req: NextRequest) {
       // verify the user clicked it and waited at least 15 seconds.
       if (quest.actionUrl) {
         const cacheKey = `${userId}:${quest.id}`;
-        const visitedAt = questClickCache.get(cacheKey);
+        let visitedAt = body.visitToken ? verifyVisitToken(body.visitToken, userId, quest.id) : null;
+        if (!visitedAt) {
+          visitedAt = questClickCache.get(cacheKey) ?? null;
+        }
 
         if (!visitedAt) {
           throw new Error(`Please click "${quest.actionLabel}" to open the task link first.`);
@@ -284,7 +326,7 @@ export async function POST(req: NextRequest) {
             coins: quest.rewardAmount,
             status: "APPROVED",
             description: `Completed Quest: ${quest.title}`,
-            referenceId: `QST-${user.id}-${Date.now()}`,
+            referenceId: `QST-${user.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
           },
         });
       }

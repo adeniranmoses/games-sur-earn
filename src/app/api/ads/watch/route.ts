@@ -20,6 +20,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
+import { signGamePassToken } from "@/lib/ad-gate";
 import crypto from "crypto";
 
 const AD_TIERS = {
@@ -44,7 +45,14 @@ if (typeof setInterval !== "undefined") {
 }
 
 function getSigningSecret(): string {
-  return process.env.NEXTAUTH_SECRET || "fallback_ads_secret_for_local_dev_only";
+  const secret = process.env.NEXTAUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("NEXTAUTH_SECRET is required in production for secure token signing.");
+    }
+    return "dev_ads_fallback_secret_not_for_prod";
+  }
+  return secret;
 }
 
 function signSessionToken(userId: string, tier: AdTier, startedAt: number, nonce: string): string {
@@ -179,7 +187,8 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      if (watchedCount >= AD_TIERS[adTier].maxPerDay) {
+      const rewardEligible = watchedCount < AD_TIERS[adTier].maxPerDay;
+      if (!rewardEligible && body.forGame !== true) {
         return NextResponse.json(
           { message: `Daily limit reached for ${adTier} ads (${AD_TIERS[adTier].maxPerDay}/${AD_TIERS[adTier].maxPerDay} watched today).` },
           { status: 429 }
@@ -194,7 +203,8 @@ export async function POST(req: NextRequest) {
         sessionToken,
         tier: adTier,
         duration: AD_TIERS[adTier].duration,
-        coinsPerAd: AD_TIERS[adTier].coinsPerAd,
+        coinsPerAd: rewardEligible ? AD_TIERS[adTier].coinsPerAd : 0,
+        rewardEligible,
       });
     }
 
@@ -228,6 +238,16 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const expectedRefId = `AD-${verification.tier}-${userId}-${verification.nonce}`;
+      const existingClaim = await prisma.walletTransaction.findUnique({
+        where: { referenceId: expectedRefId },
+      });
+      if (existingClaim) {
+        return NextResponse.json(
+          { message: "This ad reward has already been claimed." },
+          { status: 409 }
+        );
+      }
       // Check replay attack (nonce reuse)
       if (usedNonces.has(verification.nonce)) {
         return NextResponse.json(
@@ -333,12 +353,60 @@ export async function POST(req: NextRequest) {
         newBalance: result.newBalance,
         watchedToday: result.watchedToday,
         remaining: result.remaining,
+        gamePassToken: signGamePassToken(userId),
+      });
+    }
+
+    // ── STEP 3: ISSUE GAME UNLOCK PASS ONLY (WHEN DAILY COIN CAP REACHED) ────
+    if (action === "game_pass") {
+      const limit = rateLimit(`ads_gamepass:${userId}`, 15, 60 * 1000);
+      if (!limit.success) {
+        return rateLimitExceededResponse(limit);
+      }
+
+      const { sessionToken, isLiveAd } = body;
+      if (!sessionToken || typeof sessionToken !== "string") {
+        return NextResponse.json(
+          { message: "Missing or invalid watch session token." },
+          { status: 400 }
+        );
+      }
+
+      const verification = verifySessionToken(sessionToken);
+      if (!verification) {
+        return NextResponse.json({ message: "Invalid or forged session token." }, { status: 401 });
+      }
+      if (verification.userId !== userId) {
+        return NextResponse.json({ message: "Unauthorized token ownership." }, { status: 403 });
+      }
+      if (usedNonces.has(verification.nonce)) {
+        return NextResponse.json({ message: "This ad session has already been used." }, { status: 409 });
+      }
+
+      const duration = AD_TIERS[verification.tier].duration;
+      const elapsedMs = Date.now() - verification.startedAt;
+      const minRequiredMs = isLiveAd ? 5000 : Math.max(0, (duration - 2) * 1000);
+
+      if (elapsedMs < minRequiredMs) {
+        const remainingSec = Math.ceil((minRequiredMs - elapsedMs) / 1000);
+        return NextResponse.json(
+          { message: `Ad not finished. Please wait ${remainingSec} more second(s).` },
+          { status: 400 }
+        );
+      }
+
+      usedNonces.add(verification.nonce);
+      return NextResponse.json({
+        gamePassToken: signGamePassToken(userId),
       });
     }
 
     return NextResponse.json({ message: "Invalid action." }, { status: 400 });
   } catch (error: any) {
     console.error("[Ads Watch POST] Error:", error.message);
+    if (error.code === "P2002" || error.message?.includes("already been claimed")) {
+      return NextResponse.json({ message: "This ad reward has already been claimed." }, { status: 409 });
+    }
     if (error.message?.includes("Daily limit reached")) {
       return NextResponse.json({ message: error.message }, { status: 429 });
     }
