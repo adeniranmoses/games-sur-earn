@@ -7,7 +7,7 @@ import { AD_CONFIG } from "@/lib/ads-config";
 
 export function CoinFlipGame() {
   const [choice, setChoice] = useState<"HEADS" | "TAILS">("HEADS");
-  const [wager, setWager] = useState<number>(50);
+  const [wager, setWager] = useState<number>(25);
   const [mode, setMode] = useState<"FREE" | "WAGER">("FREE");
   const [isFlipping, setIsFlipping] = useState<boolean>(false);
   const [_resultOutcome, setResultOutcome] = useState<"HEADS" | "TAILS" | null>(null);
@@ -15,7 +15,12 @@ export function CoinFlipGame() {
   const [freeFlipsRemaining, setFreeFlipsRemaining] = useState<number>(5);
   const [availableCoins, setAvailableCoins] = useState<number>(0);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [provablyFair, setProvablyFair] = useState<{ serverHash: string; clientSeed: string } | null>(null);
+  const [provablyFair, setProvablyFair] = useState<{
+    serverHash: string;
+    serverSeed?: string;
+    clientSeed: string;
+    nonce?: number;
+  } | null>(null);
   const [showAdModal, setShowAdModal] = useState<boolean>(false);
 
   useEffect(() => {
@@ -73,11 +78,11 @@ export function CoinFlipGame() {
         return;
       }
 
-      // Calculate target rotation:
-      // Even spins (e.g. 1800 deg) = Heads, Odd spins (e.g. 1980 deg) = Tails
+      // Calculate target rotation snapped to 360deg boundary:
+      // 0 mod 360 = Heads, 180 mod 360 = Tails
       const extraRotations = 360 * 5; // 5 full rotations (1800 deg)
-      const targetDeg = data.outcome === "HEADS" ? extraRotations : extraRotations + 180;
-      setRotation((prev) => prev + targetDeg);
+      const faceOffset = data.outcome === "HEADS" ? 0 : 180;
+      setRotation((prev) => prev - (prev % 360) + extraRotations + faceOffset);
 
       setTimeout(() => {
         setIsFlipping(false);
@@ -200,7 +205,7 @@ export function CoinFlipGame() {
       {/* Wager amounts if in wager mode */}
       {mode === "WAGER" && (
         <div className="w-full max-w-xs flex items-center justify-between gap-1.5 mb-3">
-          {[25, 50, 100, 250, 500].map((amt) => (
+          {[10, 25, 50, 100, 125].map((amt) => (
             <button
               key={amt}
               onClick={() => setWager(amt)}
@@ -255,10 +260,22 @@ export function CoinFlipGame() {
 
         {/* Provably fair proof disclosure */}
         {provablyFair && (
-          <div className="mt-1 flex items-center justify-center gap-1.5 text-[10px] text-[#64748B]">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>SHA-256 Hash Verified</span>
-          </div>
+          <details className="mt-1 text-[10px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-3 py-2">
+            <summary className="flex items-center justify-center gap-1.5 cursor-pointer select-none font-medium">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span>SHA-256 Provably Fair Proof</span>
+            </summary>
+            <div className="mt-2 space-y-1 font-mono text-[9px] break-all text-left">
+              <div><span className="font-bold text-[#102A43]">Hash:</span> {provablyFair.serverHash}</div>
+              {provablyFair.serverSeed && (
+                <div><span className="font-bold text-[#102A43]">Seed:</span> {provablyFair.serverSeed}</div>
+              )}
+              <div><span className="font-bold text-[#102A43]">Client:</span> {provablyFair.clientSeed}</div>
+              {provablyFair.nonce !== undefined && (
+                <div><span className="font-bold text-[#102A43]">Nonce:</span> {provablyFair.nonce}</div>
+              )}
+            </div>
+          </details>
         )}
       </div>
 

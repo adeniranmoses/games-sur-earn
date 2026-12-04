@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   isGameAdGateEnabled,
   signGamePassToken,
   verifyAndConsumeGamePassToken,
+  verifyAndConsumeGamePassTokenPersistent,
 } from "../ad-gate";
+import { prisma } from "../prisma";
 
 describe("Server-Side Arcade Ad Gate Pass Tokens", () => {
   const originalGateEnv = process.env.NEXT_PUBLIC_GATE_GAMES_WITH_ADS;
@@ -18,6 +20,7 @@ describe("Server-Side Arcade Ad Gate Pass Tokens", () => {
     } else {
       process.env.NEXT_PUBLIC_GATE_GAMES_WITH_ADS = originalGateEnv;
     }
+    vi.restoreAllMocks();
   });
 
   it("enables ad gate by default unless explicitly set to 'false'", () => {
@@ -60,5 +63,37 @@ describe("Server-Side Arcade Ad Gate Pass Tokens", () => {
     expect(
       verifyAndConsumeGamePassToken(`${payloadB64}.short`, "user_1").valid
     ).toBe(false);
+  });
+
+  describe("verifyAndConsumeGamePassTokenPersistent", () => {
+    it("persists consumed nonce to database auditLog and blocks DB replays", async () => {
+      const userId = "user_persisted_1";
+      const token = signGamePassToken(userId);
+
+      // Mock prisma.auditLog to simulate database persistence
+      const auditLogMap = new Set<string>();
+
+      vi.spyOn(prisma.auditLog, "findFirst").mockImplementation(((args: any) => {
+        const key = args.where.details;
+        if (auditLogMap.has(key)) {
+          return Promise.resolve({ id: "log_123" });
+        }
+        return Promise.resolve(null);
+      }) as any);
+
+      vi.spyOn(prisma.auditLog, "create").mockImplementation(((args: any) => {
+        auditLogMap.add(args.data.details);
+        return Promise.resolve({ id: "log_created" });
+      }) as any);
+
+      // First consumption succeeds
+      const check1 = await verifyAndConsumeGamePassTokenPersistent(token, userId);
+      expect(check1.valid).toBe(true);
+
+      // Second consumption with the same token is blocked by persistence
+      const check2 = await verifyAndConsumeGamePassTokenPersistent(token, userId);
+      expect(check2.valid).toBe(false);
+      expect(check2.reason).toContain("already been used");
+    });
   });
 });

@@ -197,11 +197,17 @@ export function ScratchCardGame() {
       setStatusMessage(data.message);
       setRemainingScratches(data.remainingScratches);
 
-      // Dispatch global coin balance event
+      // Dispatch global balance update event for both coins and raffle tickets
       if (data.prize.rewardType === "COINS") {
         window.dispatchEvent(
           new CustomEvent("balance-updated", {
-            detail: { coinsDelta: data.prize.amount },
+            detail: { newCoins: data.newCoins, coinsDelta: data.prize.amount },
+          })
+        );
+      } else {
+        window.dispatchEvent(
+          new CustomEvent("balance-updated", {
+            detail: { newTickets: data.newTickets, ticketsDelta: data.prize.amount },
           })
         );
       }
@@ -260,7 +266,7 @@ export function ScratchCardGame() {
               Press &quot;Get New Card&quot; to Scratch
             </p>
             <p className="text-[11px] text-amber-100/90 mt-0.5">
-              Win up to 1,000 Coins or 50 Raffle Tickets
+              Win up to 125 Coins or 25 Raffle Tickets
             </p>
           </div>
         )}

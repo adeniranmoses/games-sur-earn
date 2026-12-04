@@ -6,6 +6,7 @@ import {
 import {
   getPreviousDayUTCRange,
   assignLeaderboardPrizes,
+  buildLeaderboardTxWhere,
   TopEarnerCandidate,
 } from "../leaderboard";
 
@@ -91,6 +92,20 @@ describe("Leaderboard Logic & Bonus Mechanics", () => {
       const winners = assignLeaderboardPrizes(candidates);
       expect(winners.length).toBe(10);
       expect(winners[9].rank).toBe(10);
+    });
+  });
+
+  describe("buildLeaderboardTxWhere", () => {
+    it("excludes arcade_coinflip wagers while allowing null providers and requires ACTIVE users", () => {
+      const start = new Date("2026-12-01T00:00:00Z");
+      const where = buildLeaderboardTxWhere(start);
+
+      expect(where.status).toBe("APPROVED");
+      expect(where.wallet).toEqual({ user: { accountStatus: "ACTIVE" } });
+      expect(where.OR).toEqual([
+        { provider: null },
+        { provider: { not: "arcade_coinflip" } },
+      ]);
     });
   });
 });

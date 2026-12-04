@@ -1,25 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin-auth";
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    }
-
-    const currentUserId = (session.user as any).id as string;
-
-    const currentUser = await prisma.user.findUnique({
-      where: { id: currentUserId },
-      select: { role: true },
-    });
-
-    if (currentUser?.role !== "ADMIN") {
-      return NextResponse.json({ message: "Forbidden: Admin access required." }, { status: 403 });
-    }
+    const auth = await requireAdmin();
+    if (auth.errorResponse) return auth.errorResponse;
+    const currentUserId = auth.adminId;
 
     const body = await req.json();
     const { targetUserId, action, value, reason } = body;
@@ -50,7 +37,11 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "SET_RISK") {
-      const riskScore = Math.max(0, Math.min(100, Number(value)));
+      const parsedRisk = Number(value);
+      if (!Number.isFinite(parsedRisk)) {
+        return NextResponse.json({ message: "Risk score must be a valid number between 0 and 100." }, { status: 400 });
+      }
+      const riskScore = Math.max(0, Math.min(100, Math.round(parsedRisk)));
 
       const updatedUser = await prisma.user.update({
         where: { id: targetUserId },
@@ -69,7 +60,11 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "ADJUST_BALANCE") {
-      const coinsAmount = Math.round(Number(value));
+      const parsedAmount = Number(value);
+      if (!Number.isFinite(parsedAmount)) {
+        return NextResponse.json({ message: "Invalid coins adjustment amount." }, { status: 400 });
+      }
+      const coinsAmount = Math.round(parsedAmount);
       if (!coinsAmount || coinsAmount === 0) {
         return NextResponse.json({ message: "Invalid coins adjustment amount." }, { status: 400 });
       }
@@ -83,20 +78,33 @@ export async function PATCH(req: NextRequest) {
           throw new Error("Target user wallet not found.");
         }
 
-        if (coinsAmount < 0 && wallet.availableCoins < Math.abs(coinsAmount)) {
-          throw new Error("Cannot debit more than available coins.");
-        }
-
         const isCredit = coinsAmount > 0;
         const txType = isCredit ? "ADMIN_CREDIT" : "ADMIN_DEBIT";
 
-        const updatedWallet = await tx.wallet.update({
-          where: { id: wallet.id },
-          data: {
-            availableCoins: { increment: coinsAmount },
-            ...(isCredit ? { lifetimeEarnedCoins: { increment: coinsAmount } } : {}),
-          },
-        });
+        let updatedWallet;
+        if (isCredit) {
+          updatedWallet = await tx.wallet.update({
+            where: { id: wallet.id },
+            data: {
+              availableCoins: { increment: coinsAmount },
+              lifetimeEarnedCoins: { increment: coinsAmount },
+            },
+          });
+        } else {
+          const debitAmount = Math.abs(coinsAmount);
+          const debited = await tx.wallet.updateMany({
+            where: { id: wallet.id, availableCoins: { gte: debitAmount } },
+            data: {
+              availableCoins: { decrement: debitAmount },
+            },
+          });
+          if (debited.count === 0) {
+            throw new Error("Cannot debit more than available coins.");
+          }
+          updatedWallet = await tx.wallet.findUniqueOrThrow({
+            where: { id: wallet.id },
+          });
+        }
 
         await tx.walletTransaction.create({
           data: {

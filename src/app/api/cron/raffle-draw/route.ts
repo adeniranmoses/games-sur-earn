@@ -81,7 +81,7 @@ async function handleRaffleDraw(req: NextRequest) {
             type: "ADMIN_CREDIT",
             coins: winner.coins,
             status: "APPROVED",
-            description: `Weekly Community Raffle Prize: ${winner.place}`,
+            description: `Monthly Community Raffle Prize: ${winner.place}`,
             provider: "community_raffle",
             referenceId: `raffle_${roundId}_${winner.userId}`,
           },
@@ -91,13 +91,13 @@ async function handleRaffleDraw(req: NextRequest) {
         await createNotification(tx, winner.userId, {
           type: "RAFFLE_WIN",
           title: `🎉 You won a Raffle Prize!`,
-          message: `Congratulations! You claimed ${winner.coins.toLocaleString()} Coins ($${(winner.coins / 1000).toFixed(0)}) as ${winner.place} in the weekly Community Raffle.`,
+          message: `Congratulations! You claimed ${winner.coins.toLocaleString()} Coins ($${(winner.coins / 1000).toFixed(0)}) as ${winner.place} in the monthly Community Raffle.`,
           icon: "🏆",
           metadata: { coins: winner.coins, place: winner.place, roundId },
         });
       }
 
-      // Reset tickets for all users to 0 for the upcoming weekly cycle
+      // Reset tickets for all users to 0 for the upcoming monthly cycle
       await tx.user.updateMany({
         where: { tickets: { gt: 0 } },
         data: { tickets: 0 },
@@ -126,7 +126,7 @@ async function handleRaffleDraw(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Successfully executed weekly raffle draw. Awarded ${winners.length} winners.`,
+      message: `Successfully executed monthly raffle draw. Awarded ${winners.length} winners.`,
       roundId,
       winners,
     });

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, Scale } from "lucide-react";
 
 export const metadata = {
-  title: "Terms of Service – RewardPlatform",
-  description: "Terms and conditions for earning and redeeming rewards on RewardPlatform.",
+  title: "Terms of Service – GamesSurEarn",
+  description: "Terms and conditions for earning and redeeming rewards on GamesSurEarn.",
 };
 
 export default function TermsPage() {
@@ -32,7 +32,7 @@ export default function TermsPage() {
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">Terms of Service</h1>
           <p className="text-sm text-zinc-400 leading-relaxed">
-            Please read these Terms of Service carefully before creating an account or using RewardPlatform.
+            Please read these Terms of Service carefully before creating an account or using GamesSurEarn.
             By registering, accessing, or earning rewards on the platform, you agree to be bound by these terms.
           </p>
         </div>
@@ -79,7 +79,7 @@ export default function TermsPage() {
               <span className="text-indigo-400 font-mono">3.</span> Reward Accounting &amp; Coin Value
             </h2>
             <p>
-              RewardPlatform operates an internal accounting coin system where:
+              GamesSurEarn operates an internal accounting coin system where:
             </p>
             <div className="p-3 rounded-xl bg-white/5 border border-white/10 font-mono font-bold text-emerald-400 text-center text-sm">
               1,000 Coins = $1.00 USD
@@ -101,7 +101,7 @@ export default function TermsPage() {
             </p>
             <p>
               <strong>Chargebacks &amp; Reversals:</strong> If an offer provider invalidates a completion due to 
-              uninstallation, fraud, or chargeback, RewardPlatform reserves the right to deduct the corresponding coin value 
+              uninstallation, fraud, or chargeback, GamesSurEarn reserves the right to deduct the corresponding coin value 
               from the user&apos;s ledger.
             </p>
           </section>
@@ -136,7 +136,7 @@ export default function TermsPage() {
 
       {/* Footer */}
       <footer className="border-t border-white/10 py-8 px-6 text-center text-xs text-zinc-500">
-        &copy; {new Date().getFullYear()} RewardPlatform. All rights reserved. | <Link href="/privacy" className="text-indigo-400 hover:underline">Privacy Policy</Link>
+        &copy; {new Date().getFullYear()} GamesSurEarn. All rights reserved. | <Link href="/privacy" className="text-indigo-400 hover:underline">Privacy Policy</Link>
       </footer>
     </div>
   );

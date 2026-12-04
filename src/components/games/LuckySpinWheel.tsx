@@ -20,14 +20,14 @@ interface SpinResponse {
 
 // Colors for each wheel segment position (index-matched to WHEEL_SEGMENTS)
 const SEGMENT_COLORS = [
-  "#3B82F6", // +25 Coins
-  "#6366F1", // +30 Tickets
-  "#10B981", // +50 Coins
-  "#06B6D4", // +15 Coins
-  "#8B5CF6", // +50 Tickets
-  "#F59E0B", // +100 Coins
-  "#EC4899", // +75 Coins
-  "#EF4444", // JACKPOT 250
+  "#3B82F6", // +15 Coins
+  "#6366F1", // +20 Tickets
+  "#10B981", // +25 Coins
+  "#06B6D4", // +10 Coins
+  "#8B5CF6", // +40 Tickets
+  "#F59E0B", // +75 Coins
+  "#EC4899", // +50 Coins
+  "#EF4444", // JACKPOT 125
 ];
 
 const SEGMENTS = WHEEL_SEGMENTS.map((seg, i) => ({

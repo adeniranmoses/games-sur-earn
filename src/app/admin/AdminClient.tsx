@@ -12,7 +12,11 @@ import {
   AlertTriangle,
   FileText,
   DollarSign,
-  ArrowUpRight
+  ArrowUpRight,
+  Layers,
+  Plus,
+  Trash2,
+  Edit3
 } from "lucide-react";
 
 interface UserSummary {
@@ -62,6 +66,50 @@ interface AuditLogItem {
   createdAt: string;
 }
 
+interface OfferItem {
+  id: string;
+  title: string;
+  description: string;
+  provider: string;
+  category: string;
+  difficulty: string;
+  rewardCoins: number;
+  timeEstimate: string;
+  device: string;
+  countryCode: string;
+  instructions: string | null;
+  externalUrl: string | null;
+  isActive: boolean;
+}
+
+interface QuestItem {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  category: string;
+  rewardType: string;
+  rewardAmount: number;
+  rewardDisplay: string;
+  actionLabel: string;
+  actionUrl: string | null;
+  isRecurring: boolean;
+  isActive: boolean;
+}
+
+interface ProductItem {
+  id: string;
+  title: string;
+  brand: string;
+  description: string | null;
+  countryCode: string;
+  currency: string;
+  faceValue: number;
+  coinsCost: number;
+  imageUrl: string | null;
+  isActive: boolean;
+}
+
 interface AdminClientProps {
   stats: {
     totalUsers: number;
@@ -75,6 +123,9 @@ interface AdminClientProps {
   initialRedemptions: RedemptionItem[];
   initialUsers: UserSummary[];
   initialAuditLogs: AuditLogItem[];
+  initialOffers: OfferItem[];
+  initialQuests: QuestItem[];
+  initialProducts: ProductItem[];
 }
 
 export default function AdminClient({
@@ -82,11 +133,23 @@ export default function AdminClient({
   initialRedemptions,
   initialUsers,
   initialAuditLogs,
+  initialOffers,
+  initialQuests,
+  initialProducts,
 }: AdminClientProps) {
-  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "REDEMPTIONS" | "USERS" | "AUDIT">("OVERVIEW");
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "REDEMPTIONS" | "USERS" | "CATALOG" | "AUDIT">("OVERVIEW");
   const [redemptions, setRedemptions] = useState<RedemptionItem[]>(initialRedemptions);
   const [users, setUsers] = useState<UserSummary[]>(initialUsers);
   const [auditLogs] = useState<AuditLogItem[]>(initialAuditLogs);
+  const [offers, setOffers] = useState<OfferItem[]>(initialOffers);
+  const [quests, setQuests] = useState<QuestItem[]>(initialQuests);
+  const [products, setProducts] = useState<ProductItem[]>(initialProducts);
+
+  // Catalog tab state
+  const [catalogType, setCatalogType] = useState<"offer" | "quest" | "product">("offer");
+  const [catalogModalOpen, setCatalogModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [catalogForm, setCatalogForm] = useState<Record<string, any>>({});
 
   // Redemptions tab state
   const [redemptionFilter, setRedemptionFilter] = useState<string>("ALL");
@@ -106,6 +169,147 @@ export default function AdminClient({
   const showFeedback = (type: "success" | "error", text: string) => {
     setFeedback({ type, text });
     setTimeout(() => setFeedback(null), 4000);
+  };
+
+  // ── Catalog CRUD Handlers ──
+  const openCreateCatalogModal = () => {
+    setEditingId(null);
+    if (catalogType === "offer") {
+      setCatalogForm({
+        title: "",
+        description: "",
+        provider: "mock_provider",
+        category: "GAME",
+        difficulty: "Easy",
+        rewardCoins: 500,
+        timeEstimate: "~10 mins",
+        device: "ALL",
+        countryCode: "GLOBAL",
+        instructions: "",
+        externalUrl: "",
+        isActive: true,
+      });
+    } else if (catalogType === "quest") {
+      setCatalogForm({
+        slug: "",
+        title: "",
+        description: "",
+        category: "SOCIAL",
+        rewardType: "TICKETS",
+        rewardAmount: 25,
+        rewardDisplay: "",
+        actionLabel: "Complete Task",
+        actionUrl: "",
+        isRecurring: false,
+        isActive: true,
+      });
+    } else {
+      setCatalogForm({
+        title: "",
+        brand: "Amazon",
+        description: "",
+        countryCode: "GLOBAL",
+        currency: "USD",
+        faceValue: 5,
+        coinsCost: 5000,
+        imageUrl: "",
+        isActive: true,
+      });
+    }
+    setCatalogModalOpen(true);
+  };
+
+  const openEditCatalogModal = (item: OfferItem | QuestItem | ProductItem) => {
+    setEditingId(item.id);
+    setCatalogForm({ ...item });
+    setCatalogModalOpen(true);
+  };
+
+  const handleSaveCatalogItem = async () => {
+    setIsProcessing(true);
+    try {
+      const method = editingId ? "PATCH" : "POST";
+      const res = await fetch("/api/admin/catalog", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: catalogType,
+          ...(editingId ? { id: editingId } : {}),
+          data: catalogForm,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to save item.");
+
+      if (catalogType === "offer") {
+        setOffers((prev) =>
+          editingId ? prev.map((o) => (o.id === editingId ? data.item : o)) : [data.item, ...prev]
+        );
+      } else if (catalogType === "quest") {
+        setQuests((prev) =>
+          editingId ? prev.map((q) => (q.id === editingId ? data.item : q)) : [data.item, ...prev]
+        );
+      } else {
+        setProducts((prev) =>
+          editingId ? prev.map((p) => (p.id === editingId ? data.item : p)) : [data.item, ...prev]
+        );
+      }
+
+      showFeedback("success", `${catalogType.toUpperCase()} ${editingId ? "updated" : "created"}!`);
+      setCatalogModalOpen(false);
+      setEditingId(null);
+    } catch (err: any) {
+      showFeedback("error", err.message || "Failed to save catalog item.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleToggleCatalogActive = async (id: string, currentActive: boolean) => {
+    try {
+      const res = await fetch("/api/admin/catalog", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: catalogType, id, data: { isActive: !currentActive } }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Toggle failed.");
+
+      if (catalogType === "offer") {
+        setOffers((prev) => prev.map((o) => (o.id === id ? data.item : o)));
+      } else if (catalogType === "quest") {
+        setQuests((prev) => prev.map((q) => (q.id === id ? data.item : q)));
+      } else {
+        setProducts((prev) => prev.map((p) => (p.id === id ? data.item : p)));
+      }
+      showFeedback("success", `Item ${!currentActive ? "activated" : "paused"}.`);
+    } catch (err: any) {
+      showFeedback("error", err.message || "Failed to update status.");
+    }
+  };
+
+  const handleDeleteCatalogItem = async (id: string) => {
+    try {
+      const res = await fetch("/api/admin/catalog", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: catalogType, id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Delete failed.");
+
+      if (catalogType === "offer") {
+        setOffers((prev) => prev.filter((o) => o.id !== id));
+      } else if (catalogType === "quest") {
+        setQuests((prev) => prev.filter((q) => q.id !== id));
+      } else {
+        setProducts((prev) => prev.filter((p) => p.id !== id));
+      }
+      showFeedback("success", "Item deleted.");
+    } catch (err: any) {
+      showFeedback("error", err.message || "Failed to delete item.");
+    }
   };
 
   // ── Payout Action (Approve / Reject) ──
@@ -308,6 +512,7 @@ export default function AdminClient({
             { id: "OVERVIEW", label: "Overview & Stats", icon: Wallet },
             { id: "REDEMPTIONS", label: "Redemptions Queue", icon: Clock, badge: stats.pendingRedemptionsCount },
             { id: "USERS", label: "User Directory", icon: Users },
+            { id: "CATALOG", label: "Offers & Rewards", icon: Layers },
             { id: "AUDIT", label: "Security Audit Logs", icon: FileText },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -881,7 +1086,274 @@ export default function AdminClient({
         )}
 
         {/* ═══════════════════════════════════════════════
-            TAB 4: SECURITY & AUDIT LOGS
+            TAB 4: CATALOG MANAGEMENT (OFFERS, QUESTS, PRODUCTS)
+           ═══════════════════════════════════════════════ */}
+        {activeTab === "CATALOG" && (
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                {(
+                  [
+                    { id: "offer", label: `Offers (${offers.length})` },
+                    { id: "quest", label: `Quests (${quests.length})` },
+                    { id: "product", label: `Gift Cards (${products.length})` },
+                  ] as const
+                ).map((sub) => (
+                  <button
+                    key={sub.id}
+                    onClick={() => setCatalogType(sub.id)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                      catalogType === sub.id
+                        ? "bg-white text-zinc-950 shadow"
+                        : "bg-white/5 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={openCreateCatalogModal}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto shadow-lg shadow-indigo-600/20"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add {catalogType === "offer" ? "Offer" : catalogType === "quest" ? "Quest" : "Gift Card"}</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto rounded-3xl border border-white/10 bg-zinc-900/40">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-white/5 border-b border-white/10 text-zinc-400 font-semibold uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="py-3.5 px-4">Title</th>
+                    <th className="py-3.5 px-4">Details</th>
+                    <th className="py-3.5 px-4">Value / Reward</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5 text-zinc-300">
+                  {(catalogType === "offer" ? offers : catalogType === "quest" ? quests : products).map((item: any) => (
+                    <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="py-3.5 px-4">
+                        <span className="font-bold text-white block">{item.title}</span>
+                        <span className="text-[11px] text-zinc-400 truncate max-w-xs block">
+                          {item.description || item.brand || item.slug}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-zinc-400">
+                        {catalogType === "offer" && `${item.category} · ${item.provider} · ${item.countryCode}`}
+                        {catalogType === "quest" && `${item.category} · ${item.isRecurring ? "Daily" : "One-time"}`}
+                        {catalogType === "product" && `${item.brand} · ${item.currency} · ${item.countryCode}`}
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-emerald-400">
+                        {catalogType === "offer" && `+${item.rewardCoins.toLocaleString()} Coins`}
+                        {catalogType === "quest" && item.rewardDisplay}
+                        {catalogType === "product" && `$${item.faceValue} (${item.coinsCost.toLocaleString()} Coins)`}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <button
+                          onClick={() => handleToggleCatalogActive(item.id, item.isActive)}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            item.isActive
+                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                              : "bg-zinc-500/20 text-zinc-400 border-zinc-500/30"
+                          }`}
+                        >
+                          {item.isActive ? "Active" : "Paused"}
+                        </button>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => openEditCatalogModal(item)}
+                            className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300"
+                            title="Edit"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCatalogItem(item.id)}
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {catalogModalOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+                <div className="w-full max-w-md rounded-3xl bg-zinc-950 border border-white/15 p-6 shadow-2xl flex flex-col gap-4">
+                  <h3 className="text-lg font-black text-white">
+                    {editingId ? "Edit" : "Create"} {catalogType === "offer" ? "Offer" : catalogType === "quest" ? "Quest" : "Gift Card"}
+                  </h3>
+
+                  <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto pr-1">
+                    {catalogType === "quest" && !editingId && (
+                      <input
+                        type="text"
+                        placeholder="Unique slug (e.g. follow-twitter)"
+                        value={catalogForm.slug || ""}
+                        onChange={(e) => setCatalogForm({ ...catalogForm, slug: e.target.value })}
+                        className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                      />
+                    )}
+                    <input
+                      type="text"
+                      placeholder="Title"
+                      value={catalogForm.title || ""}
+                      onChange={(e) => setCatalogForm({ ...catalogForm, title: e.target.value })}
+                      className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Description"
+                      value={catalogForm.description || ""}
+                      onChange={(e) => setCatalogForm({ ...catalogForm, description: e.target.value })}
+                      className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                    />
+
+                    {catalogType === "offer" && (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={catalogForm.category || "GAME"}
+                            onChange={(e) => setCatalogForm({ ...catalogForm, category: e.target.value })}
+                            className="px-3 py-2 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white"
+                          >
+                            <option value="GAME">GAME</option>
+                            <option value="SURVEY">SURVEY</option>
+                            <option value="APP">APP</option>
+                            <option value="VIDEO">VIDEO</option>
+                            <option value="SIGNUP">SIGNUP</option>
+                          </select>
+                          <input
+                            type="number"
+                            placeholder="Reward Coins"
+                            value={catalogForm.rewardCoins ?? ""}
+                            onChange={(e) => setCatalogForm({ ...catalogForm, rewardCoins: Number(e.target.value) })}
+                            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="External URL (optional)"
+                          value={catalogForm.externalUrl || ""}
+                          onChange={(e) => setCatalogForm({ ...catalogForm, externalUrl: e.target.value })}
+                          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                        />
+                        <textarea
+                          rows={2}
+                          placeholder="Completion Instructions (optional)"
+                          value={catalogForm.instructions || ""}
+                          onChange={(e) => setCatalogForm({ ...catalogForm, instructions: e.target.value })}
+                          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                        />
+                      </>
+                    )}
+
+                    {catalogType === "quest" && (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={catalogForm.rewardType || "TICKETS"}
+                            onChange={(e) => setCatalogForm({ ...catalogForm, rewardType: e.target.value })}
+                            className="px-3 py-2 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white"
+                          >
+                            <option value="TICKETS">TICKETS</option>
+                            <option value="COINS">COINS</option>
+                          </select>
+                          <input
+                            type="number"
+                            placeholder="Reward Amount"
+                            value={catalogForm.rewardAmount ?? ""}
+                            onChange={(e) => setCatalogForm({ ...catalogForm, rewardAmount: Number(e.target.value) })}
+                            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Action Button Label (e.g. Follow @handle)"
+                          value={catalogForm.actionLabel || ""}
+                          onChange={(e) => setCatalogForm({ ...catalogForm, actionLabel: e.target.value })}
+                          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Action URL (optional)"
+                          value={catalogForm.actionUrl || ""}
+                          onChange={(e) => setCatalogForm({ ...catalogForm, actionUrl: e.target.value })}
+                          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                        />
+                      </>
+                    )}
+
+                    {catalogType === "product" && (
+                      <>
+                        <input
+                          type="text"
+                          placeholder="Brand (e.g. Amazon, Apple, Tether)"
+                          value={catalogForm.brand || ""}
+                          onChange={(e) => setCatalogForm({ ...catalogForm, brand: e.target.value })}
+                          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="number"
+                            placeholder="Face Value ($)"
+                            value={catalogForm.faceValue ?? ""}
+                            onChange={(e) => setCatalogForm({ ...catalogForm, faceValue: Number(e.target.value) })}
+                            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                          />
+                          <input
+                            type="number"
+                            placeholder="Coins Cost"
+                            value={catalogForm.coinsCost ?? ""}
+                            onChange={(e) => setCatalogForm({ ...catalogForm, coinsCost: Number(e.target.value) })}
+                            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Image URL (optional)"
+                          value={catalogForm.imageUrl || ""}
+                          onChange={(e) => setCatalogForm({ ...catalogForm, imageUrl: e.target.value })}
+                          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white"
+                        />
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+                    <button
+                      onClick={() => setCatalogModalOpen(false)}
+                      className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 text-xs font-semibold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      disabled={isProcessing}
+                      onClick={handleSaveCatalogItem}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs disabled:opacity-50"
+                    >
+                      {isProcessing ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════
+            TAB 5: SECURITY & AUDIT LOGS
            ═══════════════════════════════════════════════ */}
         {activeTab === "AUDIT" && (
           <div className="flex flex-col gap-4">

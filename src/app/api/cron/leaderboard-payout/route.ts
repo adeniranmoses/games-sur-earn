@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import {
   getPreviousDayUTCRange,
   assignLeaderboardPrizes,
+  buildLeaderboardTxWhere,
   TopEarnerCandidate,
 } from "@/lib/leaderboard";
 import { createNotification } from "@/lib/notifications";
@@ -41,17 +42,7 @@ async function handleLeaderboardPayout(req: NextRequest) {
     // 3. Aggregate earnings across valid earning activities for that day
     const groupedEarnings = await prisma.walletTransaction.groupBy({
       by: ["walletId"],
-      where: {
-        status: "APPROVED",
-        coins: { gt: 0 },
-        type: {
-          in: ["OFFER_REWARD", "SURVEY_REWARD", "REFERRAL_REWARD", "VIDEO_AD_REWARD"],
-        },
-        createdAt: {
-          gte: start,
-          lte: end,
-        },
-      },
+      where: buildLeaderboardTxWhere(start, end),
       _sum: { coins: true },
       orderBy: { _sum: { coins: "desc" } },
       take: 10,

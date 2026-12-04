@@ -92,6 +92,69 @@ export function getClientIp(req: NextRequest): string {
 }
 
 /**
+ * Distributed rate limiter using Upstash Redis REST API when configured
+ * (UPSTASH_REDIS_REST_URL & UPSTASH_REDIS_REST_TOKEN), falling back to the
+ * in-memory sliding window store for local development.
+ */
+export async function rateLimitAsync(
+  key: string,
+  limit: number = 10,
+  windowMs: number = 60 * 1000
+): Promise<RateLimitResult> {
+  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const effectiveLimit = process.env.NODE_ENV === "development" ? Math.max(limit, 100) : limit;
+
+  if (!redisUrl || !redisToken) {
+    return rateLimit(key, limit, windowMs);
+  }
+
+  try {
+    const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
+    const redisKey = `rl:${key}`;
+
+    const res = await fetch(`${redisUrl}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redisToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["INCR", redisKey],
+        ["EXPIRE", redisKey, windowSec, "NX"],
+        ["TTL", redisKey],
+      ]),
+    });
+
+    if (!res.ok) {
+      return rateLimit(key, limit, windowMs);
+    }
+
+    const results = (await res.json()) as Array<{ result?: number }>;
+    const count = Number(results?.[0]?.result ?? 1);
+    const ttl = Math.max(1, Number(results?.[2]?.result ?? windowSec));
+
+    if (count > effectiveLimit) {
+      return {
+        success: false,
+        limit: effectiveLimit,
+        remaining: 0,
+        resetInSeconds: ttl,
+      };
+    }
+
+    return {
+      success: true,
+      limit: effectiveLimit,
+      remaining: Math.max(0, effectiveLimit - count),
+      resetInSeconds: ttl,
+    };
+  } catch {
+    return rateLimit(key, limit, windowMs);
+  }
+}
+
+/**
  * Standard 429 Too Many Requests response with retry headers
  */
 export function rateLimitExceededResponse(result: RateLimitResult): NextResponse {

@@ -85,15 +85,17 @@ export function BottomNav({
     // Open profile drawer instead of navigating when profile tab is tapped
     if (tab.id === "profile") {
       e.preventDefault();
-      if (!profileData && !isLoadingProfile) {
+      if (profileData) {
+        setIsProfileOpen(true);
+      }
+      if (!isLoadingProfile) {
         setIsLoadingProfile(true);
         try {
           const res = await fetch("/api/user/profile");
           const data = await res.json();
           if (data.user) setProfileData(data.user);
         } catch {
-          // Silently fall back — user will navigate to /profile normally
-          return;
+          if (!profileData) return;
         } finally {
           setIsLoadingProfile(false);
         }

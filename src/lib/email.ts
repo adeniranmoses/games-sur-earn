@@ -41,7 +41,7 @@ export async function sendEmail({ to, subject, html, text }: SendEmailParams): P
   const smtp = getSmtpTransporter();
   if (smtp) {
     try {
-      const fromEmail = process.env.EMAIL_FROM || `FreeRewards <${smtp.user}>`;
+      const fromEmail = process.env.EMAIL_FROM || `GamesSurEarn <${smtp.user}>`;
       const plainText = text || html.replace(/<[^>]*>?/gm, " ").replace(/\s+/g, " ").trim();
 
       const info = await smtp.transporter.sendMail({
@@ -62,7 +62,7 @@ export async function sendEmail({ to, subject, html, text }: SendEmailParams): P
 
   // ── 2. Secondary: Resend API (When custom domain is configured) ──
   const apiKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.EMAIL_FROM || "RewardPlatform <noreply@rewardplatform.com>";
+  const fromEmail = process.env.EMAIL_FROM || "GamesSurEarn <noreply@gamessurearn.com>";
 
   if (!apiKey) {
     // Development / Sandbox mode: Log cleanly to console so developer is never blocked
@@ -131,7 +131,7 @@ export async function sendVerificationEmail(email: string, name: string, token: 
     <html>
       <head>
         <meta charset="utf-8">
-        <title>Verify your email - RewardPlatform</title>
+        <title>Verify your email - GamesSurEarn</title>
       </head>
       <body style="background-color: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 40px 20px; margin: 0;">
         <table align="center" border="0" cellpadding="0" cellspacing="0" style="max-width: 560px; width: 100%; background-color: #12141a; border: 1px solid #27272a; border-radius: 16px; overflow: hidden; padding: 32px;">
@@ -139,7 +139,7 @@ export async function sendVerificationEmail(email: string, name: string, token: 
             <td style="text-align: center; padding-bottom: 24px;">
               <div style="display: inline-block; width: 44px; height: 44px; line-height: 44px; border-radius: 12px; background: linear-gradient(135deg, #6366f1, #a855f7); color: #ffffff; font-weight: bold; font-size: 22px;">R</div>
               <h1 style="color: #ffffff; font-size: 22px; font-weight: 800; margin: 16px 0 6px 0; letter-spacing: -0.5px;">Confirm Your Email</h1>
-              <p style="color: #a1a1aa; font-size: 14px; margin: 0;">Welcome to RewardPlatform, ${name}!</p>
+              <p style="color: #a1a1aa; font-size: 14px; margin: 0;">Welcome to GamesSurEarn, ${name}!</p>
             </td>
           </tr>
           <tr>
@@ -167,11 +167,11 @@ export async function sendVerificationEmail(email: string, name: string, token: 
     </html>
   `;
 
-  const text = `Hi ${name},\n\nPlease verify your email for RewardPlatform by visiting this link:\n${verifyUrl}\n\nThis link will expire in 24 hours.`;
+  const text = `Hi ${name},\n\nPlease verify your email for GamesSurEarn by visiting this link:\n${verifyUrl}\n\nThis link will expire in 24 hours.`;
 
   const result = await sendEmail({
     to: email,
-    subject: "Verify your RewardPlatform account",
+    subject: "Verify your GamesSurEarn account",
     html,
     text,
   });
@@ -188,7 +188,7 @@ export async function sendPasswordResetOtp(email: string, name: string, code: st
     <html>
       <head>
         <meta charset="utf-8">
-        <title>Password Reset Code - RewardPlatform</title>
+        <title>Password Reset Code - GamesSurEarn</title>
       </head>
       <body style="background-color: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 40px 20px; margin: 0;">
         <table align="center" border="0" cellpadding="0" cellspacing="0" style="max-width: 520px; width: 100%; background-color: #12141a; border: 1px solid #27272a; border-radius: 20px; overflow: hidden; padding: 36px;">
@@ -248,7 +248,7 @@ export async function sendPasswordResetEmail(email: string, name: string, token:
     <html>
       <head>
         <meta charset="utf-8">
-        <title>Reset your password - RewardPlatform</title>
+        <title>Reset your password - GamesSurEarn</title>
       </head>
       <body style="background-color: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 40px 20px; margin: 0;">
         <table align="center" border="0" cellpadding="0" cellspacing="0" style="max-width: 560px; width: 100%; background-color: #12141a; border: 1px solid #27272a; border-radius: 16px; overflow: hidden; padding: 32px;">
@@ -261,7 +261,7 @@ export async function sendPasswordResetEmail(email: string, name: string, token:
           </tr>
           <tr>
             <td style="padding: 12px 0 24px 0; color: #d4d4d8; font-size: 14px; line-height: 24px;">
-              We received a request to reset your password for your RewardPlatform account. Click the button below to choose a new password:
+              We received a request to reset your password for your GamesSurEarn account. Click the button below to choose a new password:
             </td>
           </tr>
           <tr>
@@ -285,14 +285,67 @@ export async function sendPasswordResetEmail(email: string, name: string, token:
     </html>
   `;
 
-  const text = `Hi ${name || "there"},\n\nWe received a request to reset your RewardPlatform password. Visit this link to set a new password:\n${resetUrl}\n\nThis link will expire in 1 hour. If you didn't request this, you can ignore this email.`;
+  const text = `Hi ${name || "there"},\n\nWe received a request to reset your GamesSurEarn password. Visit this link to set a new password:\n${resetUrl}\n\nThis link will expire in 1 hour. If you didn't request this, you can ignore this email.`;
 
   const result = await sendEmail({
     to: email,
-    subject: "Reset your RewardPlatform password",
+    subject: "Reset your GamesSurEarn password",
     html,
     text,
   });
 
+  return result.success;
+}
+
+/**
+ * Sends a payout status update email when an admin approves or rejects a redemption.
+ */
+export async function sendRedemptionStatusEmail(params: {
+  email: string;
+  name: string;
+  status: "APPROVED" | "REJECTED";
+  payoutMethod: string;
+  rewardDisplay: string;
+  coins: number;
+  notes?: string | null;
+  providerTxId?: string | null;
+}): Promise<boolean> {
+  const { email, name, status, payoutMethod, rewardDisplay, coins, notes, providerTxId } = params;
+  const isApproved = status === "APPROVED";
+  const subject = isApproved
+    ? `Your ${rewardDisplay} payout has been approved!`
+    : `Update on your ${rewardDisplay} payout request`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <body style="background-color: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 32px 20px; margin: 0;">
+        <table align="center" border="0" cellpadding="0" cellspacing="0" style="max-width: 540px; width: 100%; background-color: #12141a; border: 1px solid #27272a; border-radius: 16px; padding: 28px;">
+          <tr>
+            <td>
+              <h2 style="color: #ffffff; margin: 0 0 12px 0;">${isApproved ? "✅ Payout Approved" : "❌ Payout Rejected & Refunded"}</h2>
+              <p style="color: #d4d4d8; font-size: 14px; line-height: 22px;">
+                Hi ${name || "there"},<br><br>
+                ${
+                  isApproved
+                    ? `Your <strong>${payoutMethod}</strong> redemption for <strong>${rewardDisplay}</strong> (${coins.toLocaleString()} Coins) has been fulfilled.`
+                    : `Your <strong>${payoutMethod}</strong> redemption for <strong>${rewardDisplay}</strong> was rejected and <strong>${coins.toLocaleString()} Coins</strong> have been refunded to your available balance.`
+                }
+              </p>
+              ${providerTxId ? `<p style="color: #a1a1aa; font-size: 13px;">Reference / TX ID: <code>${providerTxId}</code></p>` : ""}
+              ${notes ? `<p style="color: #a1a1aa; font-size: 13px;">Notes: ${notes}</p>` : ""}
+              <p style="color: #71717a; font-size: 12px; margin-top: 24px;">— The GamesSurEarn Team</p>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  `;
+
+  const text = isApproved
+    ? `Hi ${name || "there"}, your ${payoutMethod} payout for ${rewardDisplay} (${coins} Coins) has been fulfilled.${providerTxId ? ` Reference: ${providerTxId}` : ""}`
+    : `Hi ${name || "there"}, your ${payoutMethod} payout for ${rewardDisplay} was rejected and ${coins} Coins were refunded.${notes ? ` Reason: ${notes}` : ""}`;
+
+  const result = await sendEmail({ to: email, subject, html, text });
   return result.success;
 }

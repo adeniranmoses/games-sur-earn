@@ -32,15 +32,26 @@ export class BitLabsAdapter implements OfferwallProviderAdapter {
   }
 
   /**
+   * Returns true if a real BitLabs App Token is configured.
+   */
+  isConfigured(): boolean {
+    return Boolean(
+      this.appToken &&
+      this.appToken.trim() !== "" &&
+      this.appToken.trim() !== "your_bitlabs_app_token_here"
+    );
+  }
+
+  /**
    * Returns the BitLabs survey wall URL for embedding.
-   * In sandbox mode (no token set), returns a local placeholder URL.
+   * Returns an empty string when BITLABS_APP_TOKEN is not configured so callers
+   * do not recursively iframe /earn inside itself.
    */
   generateLaunchUrl(userId: string, userCountry?: string): string {
-    if (!this.appToken) {
-      // Dev sandbox: local placeholder so UI doesn't break
-      return `/earn?sandbox=bitlabs&uid=${encodeURIComponent(userId)}`;
+    if (!this.isConfigured()) {
+      return "";
     }
-    const params = new URLSearchParams({ token: this.appToken, uid: userId });
+    const params = new URLSearchParams({ token: this.appToken.trim(), uid: userId });
     if (userCountry) params.set("country", userCountry);
     return `https://web.bitlabs.ai/?${params.toString()}`;
   }
@@ -130,16 +141,21 @@ export class BitLabsAdapter implements OfferwallProviderAdapter {
     // If appSecret is not configured in local dev/test mode, skip signature check
 
     // ── 4. Parse coin value ───────────────────────────────────────────────
-    // BitLabs `val` is already in your virtual currency (coins) if configured
-    // correctly in the dashboard. Raw USD is in `raw` param, not `val`.
+    // BitLabs `val` is already in virtual currency (coins) when configured
+    // at 1,000 Coins = $1.00 USD in the BitLabs dashboard.
+    // Only convert from USD if `val` matches the raw USD amount or is fractional.
     const rawAmount = parseFloat(val);
     if (isNaN(rawAmount)) {
       return { isValid: false, reason: `Invalid val parameter: "${val}"` };
     }
 
-    // If val looks like a small USD amount (< 10), convert to coins (× 1000)
-    // If val is already coins (≥ 10), use as-is
-    const coinsToAdd = Math.round(rawAmount >= 10 ? rawAmount : rawAmount * 1000);
+    const rawUsdParam = get("raw");
+    const rawUsd = rawUsdParam !== null ? parseFloat(rawUsdParam) : NaN;
+    const isUsdVal =
+      (!isNaN(rawUsd) && rawUsd > 0 && Math.abs(rawAmount - rawUsd) < 0.0001) ||
+      (isNaN(rawUsd) && !Number.isInteger(rawAmount));
+
+    const coinsToAdd = Math.round(isUsdVal ? rawAmount * 1000 : rawAmount);
     const isReversal = type === "RECONCILIATION";
 
     return {

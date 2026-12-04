@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, getClientIp, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { sendVerificationEmail } from "@/lib/email";
 import { assertNoVpn } from "@/lib/fraud";
 
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req);
     // Security: Rate limit registrations to max 5 per 10 minutes per IP
-    const limit = rateLimit(`register:${ip}`, 5, 10 * 60 * 1000);
+    const limit = await rateLimitAsync(`register:${ip}`, 5, 10 * 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }

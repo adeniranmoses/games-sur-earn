@@ -26,12 +26,15 @@ describe("Community Raffle Mechanics", () => {
     expect(winProbability).toBe(0);
   });
 
-  it("calculates next Sunday midnight UTC draw timestamp consistently", () => {
-    const testDate = new Date("2026-11-11T12:00:00Z"); // Wednesday (day 3)
-    const nextSunday = getNextDrawDateUTC(testDate);
+  it("calculates end-of-month midnight UTC draw timestamp consistently", () => {
+    const testDate = new Date("2026-11-11T12:00:00Z"); // November has 30 days
+    const nextDraw = getNextDrawDateUTC(testDate);
 
-    expect(nextSunday.getUTCDay()).toBe(0); // 0 is Sunday
-    expect(nextSunday.toISOString()).toBe("2026-11-15T23:59:59.999Z");
+    expect(nextDraw.toISOString()).toBe("2026-11-30T23:59:59.999Z");
+
+    // When already at month-end boundary, rolls over to next month
+    const rolledOver = getNextDrawDateUTC(new Date("2026-12-31T23:59:59.999Z"));
+    expect(rolledOver.toISOString()).toBe("2027-01-31T23:59:59.999Z");
   });
 
   describe("selectRaffleWinners weighted lottery selection", () => {

@@ -2,7 +2,54 @@
  * Leaderboard & Daily Bonus Race Utilities
  */
 
-import { LEADERBOARD_PRIZES, LeaderboardPrize } from "@/app/api/leaderboard/route";
+import type { Prisma } from "@prisma/client";
+
+export interface LeaderboardPrize {
+  rank: number;
+  bonusCoins: number;
+  badge: string;
+}
+
+export const LEADERBOARD_PRIZES: LeaderboardPrize[] = [
+  { rank: 1, bonusCoins: 500, badge: "🥇 1st Place" },
+  { rank: 2, bonusCoins: 250, badge: "🥈 2nd Place" },
+  { rank: 3, bonusCoins: 100, badge: "🥉 3rd Place" },
+  { rank: 4, bonusCoins: 25,  badge: "🎖️ Top 10" },
+  { rank: 5, bonusCoins: 25,  badge: "🎖️ Top 10" },
+  { rank: 6, bonusCoins: 25,  badge: "🎖️ Top 10" },
+  { rank: 7, bonusCoins: 25,  badge: "🎖️ Top 10" },
+  { rank: 8, bonusCoins: 25,  badge: "🎖️ Top 10" },
+  { rank: 9, bonusCoins: 25,  badge: "🎖️ Top 10" },
+  { rank: 10, bonusCoins: 25, badge: "🎖️ Top 10" },
+];
+
+/**
+ * Shared Prisma filter for leaderboard-eligible earning transactions.
+ * Excludes Coin Flip wagers (provider="arcade_coinflip") to prevent wager-farming
+ * the daily bonus race, and only counts ACTIVE user accounts.
+ */
+export function buildLeaderboardTxWhere(
+  start: Date,
+  end?: Date
+): Prisma.WalletTransactionWhereInput {
+  return {
+    status: "APPROVED",
+    coins: { gt: 0 },
+    type: {
+      in: ["OFFER_REWARD", "SURVEY_REWARD", "REFERRAL_REWARD", "VIDEO_AD_REWARD"],
+    },
+    OR: [
+      { provider: null },
+      { provider: { not: "arcade_coinflip" } },
+    ],
+    wallet: {
+      user: {
+        accountStatus: "ACTIVE",
+      },
+    },
+    createdAt: end ? { gte: start, lte: end } : { gte: start },
+  };
+}
 
 export interface TopEarnerCandidate {
   userId: string;

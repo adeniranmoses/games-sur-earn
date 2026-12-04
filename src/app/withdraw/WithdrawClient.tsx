@@ -205,13 +205,23 @@ export default function WithdrawClient({
             >
               {/* Artwork Banner */}
               <div className="relative w-full aspect-[16/9] -mt-4 -mx-4 mb-3 rounded-t-2xl overflow-hidden bg-gray-100">
-                <Image
-                  src={visual.imageSrc || product.imageUrl || "/amazon-card.jpg"}
-                  alt={product.title}
-                  fill
-                  sizes="(max-width: 640px) 100vw, 50vw"
-                  className="object-cover group-hover:scale-102 transition-transform duration-300"
-                />
+                {(visual.imageSrc || product.imageUrl) ? (
+                  <Image
+                    src={visual.imageSrc || product.imageUrl!}
+                    alt={product.title}
+                    fill
+                    sizes="(max-width: 640px) 100vw, 50vw"
+                    className="object-cover group-hover:scale-102 transition-transform duration-300"
+                  />
+                ) : (
+                  <div
+                    className={`w-full h-full bg-linear-to-br ${visual.heroBg || FALLBACK_VISUAL.heroBg} flex items-center justify-center`}
+                  >
+                    <span className="text-2xl font-black tracking-tight text-white/90">
+                      {product.brand}
+                    </span>
+                  </div>
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#102A43]/80 via-transparent to-transparent" />
                 
                 <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">

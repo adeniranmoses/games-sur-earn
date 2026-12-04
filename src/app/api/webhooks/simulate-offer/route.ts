@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { creditUser } from "@/lib/offerwall";
-import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const userId = (session.user as any).id as string;
 
     // Rate limit: max 10 simulations per minute per user
-    const limit = rateLimit(`simulate_offer:${userId}`, 10, 60 * 1000);
+    const limit = await rateLimitAsync(`simulate_offer:${userId}`, 10, 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }

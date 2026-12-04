@@ -17,39 +17,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
+import { LEADERBOARD_PRIZES, buildLeaderboardTxWhere } from "@/lib/leaderboard";
 
-export interface LeaderboardPrize {
-  rank: number;
-  bonusCoins: number;
-  badge: string;
-}
-
-export const LEADERBOARD_PRIZES: LeaderboardPrize[] = [
-  { rank: 1, bonusCoins: 500, badge: "🥇 1st Place" },
-  { rank: 2, bonusCoins: 250, badge: "🥈 2nd Place" },
-  { rank: 3, bonusCoins: 100, badge: "🥉 3rd Place" },
-  { rank: 4, bonusCoins: 25,  badge: "🎖️ Top 10" },
-  { rank: 5, bonusCoins: 25,  badge: "🎖️ Top 10" },
-  { rank: 6, bonusCoins: 25,  badge: "🎖️ Top 10" },
-  { rank: 7, bonusCoins: 25,  badge: "🎖️ Top 10" },
-  { rank: 8, bonusCoins: 25,  badge: "🎖️ Top 10" },
-  { rank: 9, bonusCoins: 25,  badge: "🎖️ Top 10" },
-  { rank: 10, bonusCoins: 25, badge: "🎖️ Top 10" },
-];
-
-// Baseline leaderboard entries for cold starts or early platform days
-const BASELINE_EARNERS = [
-  { name: "Alex K.", countryCode: "US", coins: 4850 },
-  { name: "Samantha M.", countryCode: "GB", coins: 3620 },
-  { name: "Mateo R.", countryCode: "ES", coins: 2900 },
-  { name: "Jin-Woo L.", countryCode: "KR", coins: 2450 },
-  { name: "Chloe D.", countryCode: "CA", coins: 1850 },
-  { name: "Lucas B.", countryCode: "BR", coins: 1520 },
-  { name: "Aarav P.", countryCode: "IN", coins: 1200 },
-  { name: "Nils S.", countryCode: "DE", coins: 980 },
-  { name: "Elena V.", countryCode: "IT", coins: 850 },
-  { name: "Kenji T.", countryCode: "JP", coins: 720 },
-];
+export { LEADERBOARD_PRIZES };
+export type { LeaderboardPrize } from "@/lib/leaderboard";
 
 export function getResetTimestamps() {
   const now = new Date();
@@ -84,17 +55,12 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const txWhere = buildLeaderboardTxWhere(periodStart);
+
     // 1. Group wallet transactions by walletId to aggregate real user earnings
     const transactionsGroup = await prisma.walletTransaction.groupBy({
       by: ["walletId"],
-      where: {
-        status: "APPROVED",
-        coins: { gt: 0 },
-        type: {
-          in: ["OFFER_REWARD", "SURVEY_REWARD", "REFERRAL_REWARD", "VIDEO_AD_REWARD"],
-        },
-        createdAt: { gte: periodStart },
-      },
+      where: txWhere,
       _sum: { coins: true },
       orderBy: { _sum: { coins: "desc" } },
       take: 10,
@@ -135,30 +101,11 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // 4. If fewer than 10 real earners exist, augment with realistic baselines
-    const combinedEarners = [...realEarners];
-    if (combinedEarners.length < 10) {
-      const multiplier = period === "weekly" ? 5 : period === "alltime" ? 20 : 1;
-      const needed = 10 - combinedEarners.length;
-      for (let i = 0; i < needed; i++) {
-        const base = BASELINE_EARNERS[i % BASELINE_EARNERS.length];
-        const scaledCoins = Math.round(base.coins * multiplier);
-        combinedEarners.push({
-          userId: `baseline_${i}`,
-          name: base.name,
-          countryCode: base.countryCode,
-          coinsEarned: scaledCoins,
-          usdEarned: Number((scaledCoins / 1000).toFixed(2)),
-          isCurrentUser: false,
-        });
-      }
-    }
-
-    // Sort descending by coinsEarned
-    combinedEarners.sort((a, b) => b.coinsEarned - a.coinsEarned);
+    // Sort real earners descending by coinsEarned
+    const sortedEarners = [...realEarners].sort((a, b) => b.coinsEarned - a.coinsEarned);
 
     // Assign ranks and prizes
-    const leaderboard = combinedEarners.slice(0, 10).map((earner, index) => {
+    const leaderboard = sortedEarners.slice(0, 10).map((earner, index) => {
       const rank = index + 1;
       const prize = LEADERBOARD_PRIZES.find((p) => p.rank === rank);
       return {
@@ -189,13 +136,8 @@ export async function GET(req: NextRequest) {
         if (userWallet) {
           const userEarnings = await prisma.walletTransaction.aggregate({
             where: {
+              ...txWhere,
               walletId: userWallet.id,
-              status: "APPROVED",
-              coins: { gt: 0 },
-              type: {
-                in: ["OFFER_REWARD", "SURVEY_REWARD", "REFERRAL_REWARD", "VIDEO_AD_REWARD"],
-              },
-              createdAt: { gte: periodStart },
             },
             _sum: { coins: true },
           });

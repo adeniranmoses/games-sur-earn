@@ -74,7 +74,7 @@ export function CommunityRaffle({ currentTickets }: { currentTickets: number }) 
   }, [raffle?.nextDrawAt]);
 
   const tickets = currentTickets ?? raffle?.userTickets ?? 0;
-  const poolTickets = raffle?.totalTicketsInPool || 1000;
+  const poolTickets = raffle?.totalTicketsInPool ?? 0;
   const userPercent = poolTickets > 0 ? ((tickets / poolTickets) * 100).toFixed(2) : "0.00";
 
   return (
@@ -88,7 +88,7 @@ export function CommunityRaffle({ currentTickets }: { currentTickets: number }) 
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                {raffle?.roundName || "Weekly Jackpot"}
+                {raffle?.roundName || "Monthly Jackpot"}
               </span>
               <span className="text-xs text-blue-200">Provably Fair Draw</span>
             </div>
@@ -218,27 +218,33 @@ export function CommunityRaffle({ currentTickets }: { currentTickets: number }) 
 
         {activeTab === "winners" && (
           <div className="flex flex-col divide-y divide-[#E2E8F0]">
-            {raffle?.recentWinners.map((winner, idx) => (
-              <div key={idx} className="py-2.5 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[10px]">
-                    ✓
-                  </div>
-                  <div>
-                    <p className="font-bold text-[#102A43]">
-                      {winner.name}{" "}
-                      <span className="text-[10px] font-normal text-[#64748B]">
-                        ({winner.country})
-                      </span>
-                    </p>
-                    <p className="text-[10px] text-[#64748B]">
-                      Held {winner.ticketsHeld} tickets &bull; {winner.drawDate}
-                    </p>
-                  </div>
-                </div>
-                <span className="font-bold text-[#1769D2]">{winner.prize}</span>
+            {!raffle?.recentWinners?.length ? (
+              <div className="py-6 text-center text-xs text-[#64748B]">
+                No winners drawn yet. Be the first to win this month&apos;s prize pool!
               </div>
-            ))}
+            ) : (
+              raffle.recentWinners.map((winner, idx) => (
+                <div key={idx} className="py-2.5 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[10px]">
+                      ✓
+                    </div>
+                    <div>
+                      <p className="font-bold text-[#102A43]">
+                        {winner.name}{" "}
+                        <span className="text-[10px] font-normal text-[#64748B]">
+                          ({winner.country})
+                        </span>
+                      </p>
+                      <p className="text-[10px] text-[#64748B]">
+                        Held {winner.ticketsHeld} tickets &bull; {winner.drawDate}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-bold text-[#1769D2]">{winner.prize}</span>
+                </div>
+              ))
+            )}
           </div>
         )}
       </div>

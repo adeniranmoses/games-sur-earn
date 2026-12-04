@@ -95,7 +95,7 @@ function ResetPasswordContent() {
         </div>
         <h1 className="text-2xl font-black text-white tracking-tight">Create New Password</h1>
         <p className="text-xs text-zinc-400">
-          Set a strong, new password for your RewardPlatform account.
+          Set a strong, new password for your GamesSurEarn account.
         </p>
       </div>
 

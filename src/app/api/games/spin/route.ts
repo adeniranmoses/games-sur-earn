@@ -8,9 +8,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
-import { isGameAdGateEnabled, verifyAndConsumeGamePassToken } from "@/lib/ad-gate";
+import { isGameAdGateEnabled, verifyAndConsumeGamePassTokenPersistent } from "@/lib/ad-gate";
 import { MAX_SPINS_PER_DAY, selectWeightedPrize } from "@/lib/games";
 import crypto from "crypto";
 
@@ -63,14 +63,14 @@ export async function POST(req: NextRequest) {
     }
 
     // Rate limit: max 6 spin requests per minute
-    const limit = rateLimit(`lucky_spin:${userId}`, 6, 60 * 1000);
+    const limit = await rateLimitAsync(`lucky_spin:${userId}`, 6, 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }
 
     const body = await req.json().catch(() => ({}));
     if (isGameAdGateEnabled()) {
-      const gate = verifyAndConsumeGamePassToken(body.adPassToken, userId);
+      const gate = await verifyAndConsumeGamePassTokenPersistent(body.adPassToken, userId);
       if (!gate.valid) {
         return NextResponse.json({ success: false, message: gate.reason }, { status: 403 });
       }

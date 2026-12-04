@@ -18,7 +18,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
 import { signGamePassToken } from "@/lib/ad-gate";
 import crypto from "crypto";
@@ -98,6 +98,19 @@ function startOfTodayUTC(): Date {
   return d;
 }
 
+function hasLiveAdNetworkConfigured(): boolean {
+  return (
+    Boolean(process.env.NEXT_PUBLIC_AD_NETWORK) &&
+    process.env.NEXT_PUBLIC_AD_NETWORK !== "sample"
+  );
+}
+
+function getMinRequiredWatchMs(durationSec: number, isLiveAd: boolean): number {
+  return isLiveAd && hasLiveAdNetworkConfigured()
+    ? 5000
+    : Math.max(0, (durationSec - 2) * 1000);
+}
+
 // ─── GET: Return today's watch counts per tier ────────────────────────────────
 export async function GET() {
   try {
@@ -162,7 +175,7 @@ export async function POST(req: NextRequest) {
 
     // ── STEP 1: START AD WATCH SESSION ───────────────────────────────────────
     if (action === "start") {
-      const limit = rateLimit(`ads_start:${userId}`, 10, 60 * 1000);
+      const limit = await rateLimitAsync(`ads_start:${userId}`, 10, 60 * 1000);
       if (!limit.success) {
         return rateLimitExceededResponse(limit);
       }
@@ -210,12 +223,12 @@ export async function POST(req: NextRequest) {
 
     // ── STEP 2: CLAIM REWARD WITH VERIFIED SESSION TOKEN ─────────────────────
     if (action === "claim") {
-      const limit = rateLimit(`ads_claim:${userId}`, 10, 60 * 1000);
+      const limit = await rateLimitAsync(`ads_claim:${userId}`, 10, 60 * 1000);
       if (!limit.success) {
         return rateLimitExceededResponse(limit);
       }
 
-      const { sessionToken } = body;
+      const { sessionToken, isLiveAd } = body;
       if (!sessionToken || typeof sessionToken !== "string") {
         return NextResponse.json(
           { message: "Missing or invalid watch session token." },
@@ -261,8 +274,7 @@ export async function POST(req: NextRequest) {
       const now = Date.now();
       const elapsedMs = now - verification.startedAt;
 
-      // Allow 2.0s network buffer for clock variance
-      const minRequiredMs = Math.max(0, (duration - 2) * 1000);
+      const minRequiredMs = getMinRequiredWatchMs(duration, isLiveAd === true);
       if (elapsedMs < minRequiredMs) {
         const remainingSec = Math.ceil((minRequiredMs - elapsedMs) / 1000);
         return NextResponse.json(
@@ -278,9 +290,6 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-
-      // Mark nonce as spent immediately
-      usedNonces.add(verification.nonce);
 
       const todayStart = startOfTodayUTC();
 
@@ -347,6 +356,9 @@ export async function POST(req: NextRequest) {
         timeout: 30000,
       });
 
+      // Mark nonce as spent only after DB transaction commits
+      usedNonces.add(verification.nonce);
+
       return NextResponse.json({
         message: `+${result.coinsEarned} Coins earned! You've watched ${result.watchedToday}/${maxPerDay} ${adTier} ads today.`,
         coinsEarned: result.coinsEarned,
@@ -359,7 +371,7 @@ export async function POST(req: NextRequest) {
 
     // ── STEP 3: ISSUE GAME UNLOCK PASS ONLY (WHEN DAILY COIN CAP REACHED) ────
     if (action === "game_pass") {
-      const limit = rateLimit(`ads_gamepass:${userId}`, 15, 60 * 1000);
+      const limit = await rateLimitAsync(`ads_gamepass:${userId}`, 15, 60 * 1000);
       if (!limit.success) {
         return rateLimitExceededResponse(limit);
       }
@@ -385,7 +397,7 @@ export async function POST(req: NextRequest) {
 
       const duration = AD_TIERS[verification.tier].duration;
       const elapsedMs = Date.now() - verification.startedAt;
-      const minRequiredMs = isLiveAd ? 5000 : Math.max(0, (duration - 2) * 1000);
+      const minRequiredMs = getMinRequiredWatchMs(duration, isLiveAd === true);
 
       if (elapsedMs < minRequiredMs) {
         const remainingSec = Math.ceil((minRequiredMs - elapsedMs) / 1000);
@@ -395,7 +407,46 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (elapsedMs > 10 * 60 * 1000) {
+        return NextResponse.json(
+          { message: "Watch session expired. Please start a new video." },
+          { status: 400 }
+        );
+      }
+
+      // DB-backed replay check so a sessionToken cannot be reused across serverless instances
+      // or replayed after already being claimed for coins.
+      const claimRefId = `AD-${verification.tier}-${userId}-${verification.nonce}`;
+      const passNonceKey = `adpass:${verification.nonce}`;
+      const [existingClaim, existingPass] = await Promise.all([
+        prisma.walletTransaction.findUnique({
+          where: { referenceId: claimRefId },
+          select: { id: true },
+        }),
+        prisma.auditLog.findFirst({
+          where: {
+            userId,
+            action: "AD_SESSION_GAMEPASS",
+            details: passNonceKey,
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      if (existingClaim || existingPass) {
+        usedNonces.add(verification.nonce);
+        return NextResponse.json({ message: "This ad session has already been used." }, { status: 409 });
+      }
+
       usedNonces.add(verification.nonce);
+      await prisma.auditLog.create({
+        data: {
+          userId,
+          action: "AD_SESSION_GAMEPASS",
+          details: passNonceKey,
+        },
+      });
+
       return NextResponse.json({
         gamePassToken: signGamePassToken(userId),
       });

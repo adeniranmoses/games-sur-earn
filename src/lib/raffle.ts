@@ -37,17 +37,18 @@ export interface RaffleWinnerSelection {
 }
 
 /**
- * Calculates the next Sunday at 23:59:59.999 UTC
+ * Calculates the end of the current UTC month (last day at 23:59:59.999 UTC)
  */
 export function getNextDrawDateUTC(from: Date = new Date()): Date {
-  const day = from.getUTCDay(); // 0 = Sunday
-  const daysUntilSunday = (7 - day) % 7;
-  return new Date(Date.UTC(
-    from.getUTCFullYear(),
-    from.getUTCMonth(),
-    from.getUTCDate() + (daysUntilSunday === 0 ? 7 : daysUntilSunday),
-    23, 59, 59, 999
-  ));
+  const year = from.getUTCFullYear();
+  const month = from.getUTCMonth();
+  const endOfCurrentMonth = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
+
+  if (from.getTime() >= endOfCurrentMonth.getTime()) {
+    return new Date(Date.UTC(year, month + 2, 0, 23, 59, 59, 999));
+  }
+
+  return endOfCurrentMonth;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Loader2, Volume2, VolumeX, Sparkles } from "lucide-react";
-import { AD_CONFIG, triggerLiveAd } from "@/lib/ads-config";
+import { AD_CONFIG, triggerLiveAdWithMinWait } from "@/lib/ads-config";
 
 interface GameAdGateModalProps {
   isOpen: boolean;
@@ -64,6 +64,13 @@ function GameAdGateModalContent({
   const finishAdAndUnlock = useCallback(async (isLiveAd = false) => {
     if (hasFinishedRef.current) return;
     hasFinishedRef.current = true;
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
+    }
     setIsClaiming(true);
 
     let adPassToken: string | undefined;
@@ -80,7 +87,11 @@ function GameAdGateModalContent({
           const res = await fetch("/api/ads/watch", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "claim", sessionToken: token }),
+            body: JSON.stringify({
+              action: "claim",
+              sessionToken: token,
+              isLiveAd: isLiveAd === true,
+            }),
           });
           const data = await res.json();
           if (res.ok && data.gamePassToken) {
@@ -95,7 +106,7 @@ function GameAdGateModalContent({
           }
         }
 
-        // Fallback to game_pass-only unlock if coin cap reached or live ad ended early
+        // Fallback to game_pass-only unlock if coin cap reached or claim failed
         if (!adPassToken) {
           const passRes = await fetch("/api/ads/watch", {
             method: "POST",
@@ -145,6 +156,32 @@ function GameAdGateModalContent({
     elapsedRef.current = 0;
     hasFinishedRef.current = false;
 
+    const startFallbackPlayer = () => {
+      if (!mounted || hasFinishedRef.current) return;
+      if (videoRef.current) {
+        videoRef.current.currentTime = 0;
+        videoRef.current.play().catch(() => {});
+      }
+
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = setInterval(() => {
+        if (document.hidden) return;
+
+        elapsedRef.current += 1;
+        const current = elapsedRef.current;
+        const dur = activeAd.duration;
+        const pct = Math.min((current / dur) * 100, 100);
+
+        setProgress(pct);
+        setSecondsLeft(Math.max(0, dur - current));
+
+        if (current >= dur) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          finishAdAndUnlock(false);
+        }
+      }, 1000);
+    };
+
     // Call server to initiate ad watch session token
     startPromiseRef.current = fetch("/api/ads/watch", {
       method: "POST",
@@ -163,38 +200,24 @@ function GameAdGateModalContent({
       })
       .catch(() => {});
 
-    // Trigger Live Ad Network (Monetag / AdSense H5 / Adsterra) if active
+    // Trigger Live Ad Network (Monetag / AdSense H5 / Adsterra) if active;
+    // only launch the fallback video player if the live SDK fails or is unavailable.
     if (AD_CONFIG.network !== "sample") {
-      triggerLiveAd().then((completed) => {
-        if (completed && mounted) {
-          finishAdAndUnlock(true);
-        }
-      });
+      triggerLiveAdWithMinWait()
+        .then((completed) => {
+          if (!mounted) return;
+          if (completed) {
+            finishAdAndUnlock(true);
+          } else {
+            startFallbackPlayer();
+          }
+        })
+        .catch(() => {
+          startFallbackPlayer();
+        });
+    } else {
+      startFallbackPlayer();
     }
-
-    // Auto-play video
-    if (videoRef.current) {
-      videoRef.current.currentTime = 0;
-      videoRef.current.play().catch(() => {});
-    }
-
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      if (document.hidden) return;
-
-      elapsedRef.current += 1;
-      const current = elapsedRef.current;
-      const dur = activeAd.duration;
-      const pct = Math.min((current / dur) * 100, 100);
-
-      setProgress(pct);
-      setSecondsLeft(Math.max(0, dur - current));
-
-      if (current >= dur) {
-        if (timerRef.current) clearInterval(timerRef.current);
-        finishAdAndUnlock();
-      }
-    }, 1000);
 
     return () => {
       mounted = false;
@@ -238,7 +261,6 @@ function GameAdGateModalContent({
             src={activeAd.videoSrc}
             playsInline
             muted={isMuted}
-            autoPlay
             onEnded={() => finishAdAndUnlock(false)}
             className="w-full h-full object-cover"
           />

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
+import { getStreakRewardForDay } from "@/lib/streaks";
 import crypto from "crypto";
 
 function getQuestSecret(): string {
@@ -72,7 +73,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Security: Max 15 quest claim calls per minute per user to prevent scripted rapid-fire exploits
-    const limit = rateLimit(`quest_claim:${userId}`, 15, 60 * 1000);
+    const limit = await rateLimitAsync(`quest_claim:${userId}`, 15, 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }
@@ -125,8 +126,10 @@ export async function POST(req: NextRequest) {
     const result = await prisma.$transaction(async (tx) => {
       const now = new Date();
 
-      // ── Handle Daily Streak (Recurring) ──
+      // ── Handle Daily Streak (Recurring 7-Day Cycle) ──
       if (quest.isRecurring) {
+        let nextStreak = 1;
+
         if (user.lastStreakClaimedAt) {
           const lastDate = new Date(user.lastStreakClaimedAt);
           // Calendar days since Unix epoch (UTC) to avoid forward drift
@@ -139,7 +142,6 @@ export async function POST(req: NextRequest) {
           const daysDifference = currentDayUtc - lastClaimDayUtc;
 
           if (daysDifference === 0) {
-            // Already claimed today (UTC)
             const nextMidnightUtc = new Date(
               Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
             );
@@ -152,113 +154,66 @@ export async function POST(req: NextRequest) {
             );
           }
 
-          // If claimed yesterday (daysDifference === 1), streak increments!
-          // If missed 1 or more calendar days, streak restarts at 1.
-          const nextStreak = daysDifference === 1 ? user.currentStreak + 1 : 1;
-          const nextLongest = Math.max(user.longestStreak, nextStreak);
-
-          // Credit coins to user's wallet
-          let newAvailableCoins = user.wallet?.availableCoins ?? 0;
-          if (user.wallet) {
-            const updatedWallet = await tx.wallet.update({
-              where: { id: user.wallet.id },
-              data: {
-                availableCoins: { increment: quest.rewardAmount },
-                lifetimeEarnedCoins: { increment: quest.rewardAmount },
-              },
-            });
-            newAvailableCoins = updatedWallet.availableCoins;
-
-            // Record transaction in ledger
-            await tx.walletTransaction.create({
-              data: {
-                walletId: user.wallet.id,
-                type: "OFFER_REWARD",
-                coins: quest.rewardAmount,
-                status: "APPROVED",
-                description: `Daily Streak Check-in Day ${nextStreak}`,
-                referenceId: `STRK-${user.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
-              },
-            });
-          }
-
-          // Update user streak & record claim
-          const updatedUser = await tx.user.update({
-            where: { id: userId },
-            data: {
-              currentStreak: nextStreak,
-              longestStreak: nextLongest,
-              lastStreakClaimedAt: now,
-            },
-          });
-
-          await tx.userQuest.create({
-            data: {
-              userId,
-              questId: quest.id,
-              rewardGranted: quest.rewardAmount,
-              rewardType: quest.rewardType,
-            },
-          });
-
-          return {
-            updatedUser,
-            newAvailableCoins,
-            rewardType: quest.rewardType,
-            rewardGranted: quest.rewardAmount,
-            message: `🔥 Streak Day ${nextStreak} claimed! +${quest.rewardAmount} Coins added to your wallet!`,
-          };
-        } else {
-          // First time claiming streak ever
-          let newAvailableCoins = user.wallet?.availableCoins ?? 0;
-          if (user.wallet) {
-            const updatedWallet = await tx.wallet.update({
-              where: { id: user.wallet.id },
-              data: {
-                availableCoins: { increment: quest.rewardAmount },
-                lifetimeEarnedCoins: { increment: quest.rewardAmount },
-              },
-            });
-            newAvailableCoins = updatedWallet.availableCoins;
-
-            await tx.walletTransaction.create({
-              data: {
-                walletId: user.wallet.id,
-                type: "OFFER_REWARD",
-                coins: quest.rewardAmount,
-                status: "APPROVED",
-                description: "Daily Streak Check-in Day 1",
-                referenceId: `STRK-${user.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
-              },
-            });
-          }
-
-          const updatedUser = await tx.user.update({
-            where: { id: userId },
-            data: {
-              currentStreak: 1,
-              longestStreak: Math.max(user.longestStreak, 1),
-              lastStreakClaimedAt: now,
-            },
-          });
-
-          await tx.userQuest.create({
-            data: {
-              userId,
-              questId: quest.id,
-              rewardGranted: quest.rewardAmount,
-              rewardType: quest.rewardType,
-            },
-          });
-
-          return {
-            updatedUser,
-            newAvailableCoins,
-            rewardType: quest.rewardType,
-            rewardGranted: quest.rewardAmount,
-            message: `🔥 Daily Streak started! +${quest.rewardAmount} Coins added to your wallet!`,
-          };
+          // If claimed yesterday (daysDifference === 1), streak increments; otherwise resets to Day 1
+          nextStreak = daysDifference === 1 ? user.currentStreak + 1 : 1;
         }
+
+        const nextLongest = Math.max(user.longestStreak, nextStreak);
+        const dayReward = getStreakRewardForDay(nextStreak);
+
+        let newAvailableCoins = user.wallet?.availableCoins ?? 0;
+        if (dayReward.coins > 0 && user.wallet) {
+          const updatedWallet = await tx.wallet.update({
+            where: { id: user.wallet.id },
+            data: {
+              availableCoins: { increment: dayReward.coins },
+              lifetimeEarnedCoins: { increment: dayReward.coins },
+            },
+          });
+          newAvailableCoins = updatedWallet.availableCoins;
+
+          await tx.walletTransaction.create({
+            data: {
+              walletId: user.wallet.id,
+              type: "OFFER_REWARD",
+              coins: dayReward.coins,
+              status: "APPROVED",
+              description: `Daily Streak Check-in Day ${nextStreak} Bonus`,
+              referenceId: `STRK-${user.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
+            },
+          });
+        }
+
+        const updatedUser = await tx.user.update({
+          where: { id: userId },
+          data: {
+            currentStreak: nextStreak,
+            longestStreak: nextLongest,
+            lastStreakClaimedAt: now,
+            ...(dayReward.tickets > 0 ? { tickets: { increment: dayReward.tickets } } : {}),
+          },
+        });
+
+        await tx.userQuest.create({
+          data: {
+            userId,
+            questId: quest.id,
+            rewardGranted: dayReward.coins > 0 ? dayReward.coins : dayReward.tickets,
+            rewardType: dayReward.coins > 0 ? "COINS" : "TICKETS",
+          },
+        });
+
+        const rewardParts: string[] = [];
+        if (dayReward.tickets > 0) rewardParts.push(`+${dayReward.tickets} Tickets`);
+        if (dayReward.coins > 0) rewardParts.push(`+${dayReward.coins} Coins`);
+
+        return {
+          updatedUser,
+          newAvailableCoins,
+          rewardType: dayReward.coins > 0 ? ("COINS" as const) : ("TICKETS" as const),
+          rewardGranted: dayReward.coins > 0 ? dayReward.coins : dayReward.tickets,
+          message: `🔥 Streak Day ${nextStreak} claimed! ${rewardParts.join(" & ")} credited!`,
+        };
       }
 
       // ── Handle One-Time Quests (Social / System) ──
@@ -358,6 +313,8 @@ export async function POST(req: NextRequest) {
       newTickets: result.updatedUser.tickets,
       currentStreak: result.updatedUser.currentStreak,
       newAvailableCoins: result.newAvailableCoins,
+      rewardType: result.rewardType,
+      rewardGranted: result.rewardGranted,
     });
   } catch (error: any) {
     console.error("Quest claim error:", error.message);

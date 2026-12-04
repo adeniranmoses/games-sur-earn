@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import CopyButton from "@/components/CopyButton";
 import { CommunityRaffle } from "@/components/gpt/CommunityRaffle";
+import { STREAK_CYCLE_REWARDS, getStreakCycleState } from "@/lib/streaks";
 
 interface Quest {
   id: string;
@@ -89,15 +90,7 @@ export default function QuestsClient({
     setVerifyingQuests((prev) => ({ ...prev, [questId]: 15 }));
   };
 
-  const streakDays = [
-    { day: 1, reward: "10 Tix" },
-    { day: 2, reward: "15 Tix" },
-    { day: 3, reward: "20 Tix" },
-    { day: 4, reward: "25 Tix" },
-    { day: 5, reward: "30 Tix" },
-    { day: 6, reward: "40 Tix" },
-    { day: 7, reward: "100 Tix + $0.50", isGrand: true },
-  ];
+  const { claimedInCycle, todayTargetDay } = getStreakCycleState(streak, streakCanClaim);
 
   useEffect(() => {
     let ignore = false;
@@ -144,6 +137,16 @@ export default function QuestsClient({
       setMessage({ type: "success", text: data.message || "Reward claimed successfully!" });
       if (data.newTickets !== undefined) setTickets(data.newTickets);
       if (data.currentStreak !== undefined) setStreak(data.currentStreak);
+
+      const claimedQuest = quests.find((q) => q.id === questId);
+      if (claimedQuest?.isRecurring) {
+        setStreakCanClaim(false);
+        const now = new Date();
+        const nextMidnightUtc = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
+        );
+        setHoursUntilNext(Math.max(1, Math.ceil((nextMidnightUtc.getTime() - now.getTime()) / (1000 * 60 * 60))));
+      }
 
       // Dispatch balance update to global header
       window.dispatchEvent(
@@ -249,9 +252,9 @@ export default function QuestsClient({
 
         {/* 7-Day Calendar Dots */}
         <div className="grid grid-cols-7 gap-1.5 pt-2">
-          {streakDays.map((s) => {
-            const isClaimed = s.day <= streak;
-            const isToday = s.day === (streak % 7) + 1;
+          {STREAK_CYCLE_REWARDS.map((s) => {
+            const isClaimed = s.day <= claimedInCycle;
+            const isToday = s.day === todayTargetDay;
 
             return (
               <div
@@ -276,7 +279,7 @@ export default function QuestsClient({
                     </div>
                   )}
                 </div>
-                <span className="text-[9px] font-semibold leading-tight line-clamp-1">{s.reward}</span>
+                <span className="text-[9px] font-semibold leading-tight line-clamp-1">{s.label}</span>
               </div>
             );
           })}

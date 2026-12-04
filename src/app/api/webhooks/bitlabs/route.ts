@@ -82,6 +82,9 @@ export async function GET(req: NextRequest) {
 
   } catch (error: any) {
     console.error("[BitLabs] Webhook error:", error.message);
+    if (error.message?.includes("Wallet not found")) {
+      return NextResponse.json({ message: error.message }, { status: 404 });
+    }
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });
   }
 }

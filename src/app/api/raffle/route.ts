@@ -9,7 +9,7 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     const userId = (session?.user as any)?.id;
 
-    const [userRecord, totalPlatformTickets, latestDrawLog] = await Promise.all([
+    const [userRecord, totalPlatformTickets, latestDrawLog, completedDrawsCount] = await Promise.all([
       userId
         ? prisma.user.findUnique({
             where: { id: userId },
@@ -23,10 +23,13 @@ export async function GET() {
         where: { action: "RAFFLE_DRAW_COMPLETED" },
         orderBy: { createdAt: "desc" },
       }),
+      prisma.auditLog.count({
+        where: { action: "RAFFLE_DRAW_COMPLETED" },
+      }),
     ]);
 
     const userTickets = userRecord?.tickets ?? 0;
-    const totalTickets = Math.max(1250, (totalPlatformTickets._sum.tickets ?? 0) + 500); // Baseline active pool
+    const totalTickets = totalPlatformTickets._sum.tickets ?? 0;
 
     const userChance = totalTickets > 0
       ? Number(((userTickets / totalTickets) * 100).toFixed(2))
@@ -41,12 +44,13 @@ export async function GET() {
       { place: "4th - 10th", coins: 15000, valueUsd: 15,  badge: "🎖️ Top 10 Bonus" },
     ];
 
-    let recentWinners = [
-      { name: "David K.", country: "US", prize: "250,000 Coins ($250)", ticketsHeld: 320, drawDate: "Last Sunday" },
-      { name: "Elena R.", country: "GB", prize: "100,000 Coins ($100)", ticketsHeld: 185, drawDate: "Last Sunday" },
-      { name: "Marcus P.", country: "CA", prize: "50,000 Coins ($50)",  ticketsHeld: 90,  drawDate: "Last Sunday" },
-      { name: "Jin W.", country: "KR", prize: "15,000 Coins ($15)",   ticketsHeld: 65,  drawDate: "Last Sunday" },
-    ];
+    let recentWinners: Array<{
+      name: string;
+      country: string;
+      prize: string;
+      ticketsHeld: number;
+      drawDate: string;
+    }> = [];
 
     if (latestDrawLog?.details) {
       try {
@@ -57,7 +61,13 @@ export async function GET() {
             country: "GLOBAL",
             prize: `${Number(w.coins || 0).toLocaleString()} Coins ($${((w.coins || 0) / 1000).toFixed(0)})`,
             ticketsHeld: w.ticketsHeld || 0,
-            drawDate: "Last Sunday",
+            drawDate: parsed.executedAt
+              ? new Date(parsed.executedAt).toLocaleDateString("en-US", {
+                  month: "short",
+                  year: "numeric",
+                  timeZone: "UTC",
+                })
+              : "Last Month",
           }));
         }
       } catch {
@@ -66,7 +76,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      roundName: "Weekly Community Raffle #18",
+      roundName: `Monthly Community Raffle #${completedDrawsCount + 1}`,
       totalPrizePoolCoins: 500000,
       totalPrizePoolUsd: 500,
       nextDrawAt,

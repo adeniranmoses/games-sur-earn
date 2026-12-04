@@ -180,7 +180,7 @@ export function Header({ user }: HeaderProps) {
 
   const handleOpenProfile = async () => {
     setIsProfileOpen(true);
-    if (!profileData && !isLoadingProfile) {
+    if (!isLoadingProfile) {
       setIsLoadingProfile(true);
       try {
         const res = await fetch("/api/user/profile");

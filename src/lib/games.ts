@@ -14,14 +14,14 @@ export interface WheelSegment {
 }
 
 export const WHEEL_SEGMENTS: readonly WheelSegment[] = [
-  { label: "+25 Coins",   rewardType: "COINS",   amount: 25,  weight: 30 },
-  { label: "+30 Tickets", rewardType: "TICKETS", amount: 30,  weight: 25 },
-  { label: "+50 Coins",   rewardType: "COINS",   amount: 50,  weight: 20 },
-  { label: "+15 Coins",   rewardType: "COINS",   amount: 15,  weight: 12 },
-  { label: "+50 Tickets", rewardType: "TICKETS", amount: 50,  weight: 8 },
-  { label: "+100 Coins",  rewardType: "COINS",   amount: 100, weight: 4 },
+  { label: "+15 Coins",   rewardType: "COINS",   amount: 15,  weight: 30 },
+  { label: "+20 Tickets", rewardType: "TICKETS", amount: 20,  weight: 25 },
+  { label: "+25 Coins",   rewardType: "COINS",   amount: 25,  weight: 20 },
+  { label: "+10 Coins",   rewardType: "COINS",   amount: 10,  weight: 12 },
+  { label: "+40 Tickets", rewardType: "TICKETS", amount: 40,  weight: 8 },
   { label: "+75 Coins",   rewardType: "COINS",   amount: 75,  weight: 4 },
-  { label: "JACKPOT 250", rewardType: "COINS",   amount: 250, weight: 1 },
+  { label: "+50 Coins",   rewardType: "COINS",   amount: 50,  weight: 4 },
+  { label: "JACKPOT 125", rewardType: "COINS",   amount: 125, weight: 1 },
 ] as const;
 
 /**
@@ -53,12 +53,12 @@ export interface ScratchPrize {
 }
 
 export const SCRATCH_PRIZES: readonly ScratchPrize[] = [
-  { label: "50 Coins",    rewardType: "COINS",   amount: 50,  weight: 40, symbol: "💰" },
-  { label: "100 Coins",   rewardType: "COINS",   amount: 100, weight: 25, symbol: "🪙" },
-  { label: "50 Tickets",  rewardType: "TICKETS", amount: 50,  weight: 20, symbol: "🎟️" },
-  { label: "250 Coins",   rewardType: "COINS",   amount: 250, weight: 10, symbol: "💎" },
-  { label: "500 Coins",   rewardType: "COINS",   amount: 500, weight: 4,  symbol: "👑" },
-  { label: "JACKPOT 1,000", rewardType: "COINS", amount: 1000, weight: 1, symbol: "🏆" },
+  { label: "15 Coins",    rewardType: "COINS",   amount: 15,  weight: 40, symbol: "💰" },
+  { label: "25 Coins",    rewardType: "COINS",   amount: 25,  weight: 25, symbol: "🪙" },
+  { label: "25 Tickets",  rewardType: "TICKETS", amount: 25,  weight: 20, symbol: "🎟️" },
+  { label: "50 Coins",    rewardType: "COINS",   amount: 50,  weight: 10, symbol: "💎" },
+  { label: "100 Coins",   rewardType: "COINS",   amount: 100, weight: 4,  symbol: "👑" },
+  { label: "JACKPOT 125", rewardType: "COINS",   amount: 125, weight: 1,  symbol: "🏆" },
 ] as const;
 
 export function selectWeightedScratchPrize(randomValue = Math.random()): ScratchPrize {

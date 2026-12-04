@@ -6,10 +6,11 @@ describe("Lucky Spin Arcade Game Logic & Security", () => {
     expect(MAX_SPINS_PER_DAY).toBe(3);
   });
 
-  it("defines exactly 8 balanced wheel segments", () => {
+  it("defines exactly 8 balanced wheel segments all under 150", () => {
     expect(WHEEL_SEGMENTS).toHaveLength(8);
     WHEEL_SEGMENTS.forEach((seg) => {
       expect(seg.amount).toBeGreaterThan(0);
+      expect(seg.amount).toBeLessThan(150);
       expect(seg.weight).toBeGreaterThan(0);
       expect(["COINS", "TICKETS"]).toContain(seg.rewardType);
     });

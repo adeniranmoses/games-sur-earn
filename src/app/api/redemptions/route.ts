@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
 import crypto from "crypto";
 
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Rate limit: Max 5 redemption requests per 10 minutes per user
-    const limit = rateLimit(`redemption:${userId}`, 5, 10 * 60 * 1000);
+    const limit = await rateLimitAsync(`redemption:${userId}`, 5, 10 * 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }
@@ -46,10 +46,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Security: Verify user account is active and email-verified
+    // Security: Verify user account is active, email-verified, and below high-risk threshold
     const userRecord = await prisma.user.findUnique({
       where: { id: userId },
-      select: { emailVerified: true, accountStatus: true },
+      select: { emailVerified: true, accountStatus: true, riskScore: true },
     });
 
     if (!userRecord) {
@@ -64,6 +64,12 @@ export async function POST(req: NextRequest) {
     if (!userRecord.emailVerified) {
       return NextResponse.json(
         { message: "Please verify your email address before requesting a withdrawal." },
+        { status: 403 }
+      );
+    }
+    if (userRecord.riskScore >= 65) {
+      return NextResponse.json(
+        { message: "Your account is currently flagged for security review. Please contact support." },
         { status: 403 }
       );
     }
@@ -112,17 +118,24 @@ export async function POST(req: NextRequest) {
         throw new Error("Wallet not found.");
       }
 
-      if (wallet.availableCoins < coinsNeeded) {
-        throw new Error("Insufficient balance: You do not have enough coins.");
-      }
-
-      // Step A: Reserve the coins (decrease available, increase reserved)
-      const updatedWallet = await tx.wallet.update({
-        where: { id: wallet.id },
+      // Step A: Atomically reserve coins only if availableCoins >= coinsNeeded
+      const debited = await tx.wallet.updateMany({
+        where: {
+          id: wallet.id,
+          availableCoins: { gte: coinsNeeded },
+        },
         data: {
           availableCoins: { decrement: coinsNeeded },
           reservedCoins: { increment: coinsNeeded },
         },
+      });
+
+      if (debited.count === 0) {
+        throw new Error("Insufficient balance: You do not have enough coins.");
+      }
+
+      const updatedWallet = await tx.wallet.findUniqueOrThrow({
+        where: { id: wallet.id },
       });
 
       // Step B: Record the ledger audit trail

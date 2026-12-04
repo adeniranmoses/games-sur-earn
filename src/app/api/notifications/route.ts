@@ -39,21 +39,38 @@ export async function GET() {
 
     const userId = (session.user as any).id as string;
 
-    // 1. Try the persistent Notification table first
-    const persistedNotifications = await prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      take: 15,
-      select: {
-        id: true,
-        type: true,
-        title: true,
-        message: true,
-        icon: true,
-        isRead: true,
-        createdAt: true,
-      },
-    });
+    // 1. Try the persistent Notification table first (gracefully fall back if table is not yet pushed)
+    let persistedNotifications: Array<{
+      id: string;
+      type: string;
+      title: string;
+      message: string;
+      icon: string;
+      isRead: boolean;
+      createdAt: Date;
+    }> = [];
+
+    try {
+      persistedNotifications = await prisma.notification.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 15,
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          message: true,
+          icon: true,
+          isRead: true,
+          createdAt: true,
+        },
+      });
+    } catch (err: any) {
+      // P2021: Table does not exist yet in DB — fall back to ledger notifications
+      if (err?.code !== "P2021") {
+        throw err;
+      }
+    }
 
     if (persistedNotifications.length > 0) {
       const notifications = persistedNotifications.map((n) => ({
@@ -113,12 +130,19 @@ export async function PATCH() {
 
     const userId = (session.user as any).id as string;
 
-    const result = await prisma.notification.updateMany({
-      where: { userId, isRead: false },
-      data: { isRead: true },
-    });
+    try {
+      const result = await prisma.notification.updateMany({
+        where: { userId, isRead: false },
+        data: { isRead: true },
+      });
 
-    return NextResponse.json({ markedRead: result.count });
+      return NextResponse.json({ markedRead: result.count });
+    } catch (err: any) {
+      if (err?.code === "P2021") {
+        return NextResponse.json({ markedRead: 0 });
+      }
+      throw err;
+    }
   } catch (error: any) {
     console.error("[Notifications PATCH] Error:", error.message);
     return NextResponse.json({ message: "Failed to mark notifications as read." }, { status: 500 });

@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
-import { isGameAdGateEnabled, verifyAndConsumeGamePassToken } from "@/lib/ad-gate";
+import { isGameAdGateEnabled, verifyAndConsumeGamePassTokenPersistent } from "@/lib/ad-gate";
 import {
   MAX_SCRATCHES_PER_DAY,
   SCRATCH_PRIZES,
@@ -30,9 +30,6 @@ function getSecret(): string {
   }
   return secret;
 }
-
-// In-memory set to prevent nonce reuse in claim
-const usedScratchNonces = new Set<string>();
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -77,7 +74,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Rate limit: 20 per minute
-    const limit = rateLimit(`scratch:${userId}`, 20, 60 * 1000);
+    const limit = await rateLimitAsync(`scratch:${userId}`, 20, 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }
@@ -89,7 +86,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "start") {
       if (isGameAdGateEnabled()) {
-        const gate = verifyAndConsumeGamePassToken(body.adPassToken, userId);
+        const gate = await verifyAndConsumeGamePassTokenPersistent(body.adPassToken, userId);
         if (!gate.valid) {
           return NextResponse.json({ success: false, message: gate.reason }, { status: 403 });
         }
@@ -148,11 +145,6 @@ export async function POST(req: NextRequest) {
       if (scratchedRatio < 0.4) {
         return NextResponse.json({ message: "Card not fully scratched yet!" }, { status: 400 });
       }
-
-      if (usedScratchNonces.has(decoded.nonce)) {
-        return NextResponse.json({ message: "This scratch card has already been claimed." }, { status: 409 });
-      }
-      usedScratchNonces.add(decoded.nonce);
 
       const prize = SCRATCH_PRIZES[decoded.prizeIndex] || SCRATCH_PRIZES[0];
       const referenceId = `SCRATCH-${userId}-${decoded.nonce}`;

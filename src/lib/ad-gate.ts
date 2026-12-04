@@ -7,6 +7,7 @@
  */
 
 import crypto from "crypto";
+import { prisma } from "./prisma";
 
 const GAME_PASS_TTL_MS = 5 * 60 * 1000; // 5 minutes to use the pass after ad finishes
 
@@ -54,7 +55,7 @@ export function signGamePassToken(userId: string): string {
 export function verifyAndConsumeGamePassToken(
   token: string | undefined | null,
   expectedUserId: string
-): { valid: boolean; reason?: string } {
+): { valid: boolean; reason?: string; nonce?: string } {
   if (!token || typeof token !== "string") {
     return { valid: false, reason: "Please watch the sponsor ad to unlock this game." };
   }
@@ -102,8 +103,46 @@ export function verifyAndConsumeGamePassToken(
     }
 
     usedGamePassNonces.set(nonce, issuedAt + GAME_PASS_TTL_MS);
-    return { valid: true };
+    return { valid: true, nonce };
   } catch {
     return { valid: false, reason: "Failed to verify ad pass token." };
   }
+}
+
+/**
+ * Persistent DB-backed replay check for serverless deployments (e.g. Vercel)
+ * where in-memory Maps are not shared across instances.
+ */
+export async function verifyAndConsumeGamePassTokenPersistent(
+  token: string | undefined | null,
+  expectedUserId: string
+): Promise<{ valid: boolean; reason?: string }> {
+  const check = verifyAndConsumeGamePassToken(token, expectedUserId);
+  if (!check.valid || !check.nonce) {
+    return check;
+  }
+
+  const nonceKey = `gamepass:${check.nonce}`;
+  const existing = await prisma.auditLog.findFirst({
+    where: {
+      userId: expectedUserId,
+      action: "GAME_PASS_CONSUMED",
+      details: nonceKey,
+    },
+    select: { id: true },
+  });
+
+  if (existing) {
+    return { valid: false, reason: "This ad pass has already been used." };
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      userId: expectedUserId,
+      action: "GAME_PASS_CONSUMED",
+      details: nonceKey,
+    },
+  });
+
+  return { valid: true };
 }

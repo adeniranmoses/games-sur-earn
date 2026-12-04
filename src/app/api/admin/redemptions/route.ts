@@ -1,26 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin-auth";
+import { createNotification } from "@/lib/notifications";
+import { sendRedemptionStatusEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    }
-
-    const currentUserId = (session.user as any).id as string;
-
-    // Verify admin role directly against database to ensure freshness
-    const currentUser = await prisma.user.findUnique({
-      where: { id: currentUserId },
-      select: { role: true },
-    });
-
-    if (currentUser?.role !== "ADMIN") {
-      return NextResponse.json({ message: "Forbidden: Admin access required." }, { status: 403 });
-    }
+    const auth = await requireAdmin();
+    if (auth.errorResponse) return auth.errorResponse;
+    const currentUserId = auth.adminId;
 
     const body = await req.json();
     const { redemptionId, action, adminNotes, providerTxId } = body;
@@ -102,7 +90,29 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        return { updatedRedemption, updatedWallet, action: "APPROVED" };
+        // Step 5: Notify user in their bell dropdown
+        await createNotification(tx, redemption.userId, {
+          type: "REDEMPTION_APPROVED",
+          title: "✅ Payout Approved!",
+          message: `Your ${redemption.payoutMethod.replace("_", " ").toLowerCase()} redemption (${redemption.displayCurrency} ${Number(redemption.rewardValue).toFixed(2)}) has been fulfilled.`,
+          metadata: {
+            redemptionId: redemption.id,
+            coinsSpent,
+            payoutMethod: redemption.payoutMethod,
+            providerTxId: providerTxId || null,
+          },
+        });
+
+        return {
+          updatedRedemption,
+          updatedWallet,
+          action: "APPROVED" as const,
+          userEmail: redemption.user.email,
+          userName: redemption.user.name,
+          payoutMethod: redemption.payoutMethod,
+          rewardDisplay: `${redemption.displayCurrency} ${Number(redemption.rewardValue).toFixed(2)}`,
+          coinsSpent,
+        };
       } else {
         // action === "REJECT" (Refunds coins back to user)
         // Step 1: Refund coins (decrement reserved, increment available)
@@ -149,9 +159,42 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        return { updatedRedemption, updatedWallet, action: "REFUNDED" };
+        // Step 5: Notify user of rejection & refund
+        await createNotification(tx, redemption.userId, {
+          type: "REDEMPTION_REJECTED",
+          title: "❌ Payout Rejected & Refunded",
+          message: `Your ${redemption.payoutMethod.replace("_", " ").toLowerCase()} request was rejected and ${coinsSpent.toLocaleString()} Coins were refunded to your wallet.${adminNotes ? ` Reason: ${adminNotes}` : ""}`,
+          metadata: {
+            redemptionId: redemption.id,
+            coinsRefunded: coinsSpent,
+            reason: adminNotes || null,
+          },
+        });
+
+        return {
+          updatedRedemption,
+          updatedWallet,
+          action: "REFUNDED" as const,
+          userEmail: redemption.user.email,
+          userName: redemption.user.name,
+          payoutMethod: redemption.payoutMethod,
+          rewardDisplay: `${redemption.displayCurrency} ${Number(redemption.rewardValue).toFixed(2)}`,
+          coinsSpent,
+        };
       }
     });
+
+    // Send transactional email notification (non-blocking if SMTP/Resend fails)
+    sendRedemptionStatusEmail({
+      email: result.userEmail,
+      name: result.userName,
+      status: result.action === "APPROVED" ? "APPROVED" : "REJECTED",
+      payoutMethod: result.payoutMethod,
+      rewardDisplay: result.rewardDisplay,
+      coins: result.coinsSpent,
+      notes: adminNotes || null,
+      providerTxId: providerTxId || null,
+    }).catch((err) => console.error("[Admin Redemption Email] Failed:", err));
 
     return NextResponse.json({
       message: `Redemption ${result.action.toLowerCase()} successfully.`,

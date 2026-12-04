@@ -54,8 +54,6 @@ function LoginContent() {
       password: password,
     });
 
-    console.log("[LOGIN] signIn result:", res);
-
     if (res?.error) {
       setIsLoading(false);
       // NextAuth wraps the error string — check for our sentinels
@@ -73,7 +71,6 @@ function LoginContent() {
         return;
       }
       setError("Invalid email or password. Please try again.");
-      setShowPassword(true); // Show password so user can check what they typed
     } else {
       const callbackUrl = searchParams?.get("callbackUrl") || "/";
       window.location.href = callbackUrl;

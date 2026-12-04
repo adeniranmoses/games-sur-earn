@@ -10,11 +10,14 @@ import {
 describe("Arcade Games & Provably Fair Logic", () => {
   const secret = "test_game_signing_secret_999";
 
-  it("selects valid scratch prizes based on weighted probability", () => {
+  it("selects valid scratch prizes under 150 based on weighted probability", () => {
     const prize = selectWeightedScratchPrize(0.01);
     expect(prize).toBeDefined();
     expect(prize.amount).toBeGreaterThan(0);
     expect(SCRATCH_PRIZES.some((p) => p.label === prize.label)).toBe(true);
+    SCRATCH_PRIZES.forEach((p) => {
+      expect(p.amount).toBeLessThan(150);
+    });
   });
 
   it("signs and verifies valid scratch card sessions", () => {

@@ -10,7 +10,7 @@ import {
   VolumeX,
   AlertTriangle,
 } from "lucide-react";
-import { AD_CONFIG, triggerLiveAd } from "@/lib/ads-config";
+import { AD_CONFIG, triggerLiveAdWithMinWait } from "@/lib/ads-config";
 
 interface AdTierInfo {
   tier: "STANDARD" | "GOLD" | "PREMIUM";
@@ -152,10 +152,10 @@ export default function AdsClient({
 
       // If configured for real ad networks, attempt live SDK display first
       if (AD_CONFIG.network !== "sample") {
-        const liveWatched = await triggerLiveAd();
+        const liveWatched = await triggerLiveAdWithMinWait();
         if (liveWatched) {
           setIsStarting(false);
-          await handleClaimReward(token);
+          await handleClaimReward(token, true);
           return;
         }
       }
@@ -202,7 +202,7 @@ export default function AdsClient({
     }
   };
 
-  const handleClaimReward = async (token: string) => {
+  const handleClaimReward = async (token: string, isLiveAd = false) => {
     setIsRecording(true);
     setMessage(null);
 
@@ -210,7 +210,7 @@ export default function AdsClient({
       const res = await fetch("/api/ads/watch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "claim", sessionToken: token }),
+        body: JSON.stringify({ action: "claim", sessionToken: token, isLiveAd }),
       });
 
       const data = await res.json();

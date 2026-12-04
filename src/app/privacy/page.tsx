@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 export const metadata = {
-  title: "Privacy Policy – RewardPlatform",
-  description: "Learn how RewardPlatform collects, safeguards, and handles your personal data.",
+  title: "Privacy Policy – GamesSurEarn",
+  description: "Learn how GamesSurEarn collects, safeguards, and handles your personal data.",
 };
 
 export default function PrivacyPage() {
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">Privacy Policy</h1>
           <p className="text-sm text-zinc-400 leading-relaxed">
-            At RewardPlatform, we value your privacy and are committed to protecting your personal information. 
+            At GamesSurEarn, we value your privacy and are committed to protecting your personal information. 
             This Privacy Policy explains what data we collect, why we collect it, and how we keep it safe under 
             applicable data protection frameworks, including the Nigeria Data Protection Regulation (NDPR) and GDPR.
           </p>
@@ -113,7 +113,7 @@ export default function PrivacyPage() {
 
       {/* Footer */}
       <footer className="border-t border-white/10 py-8 px-6 text-center text-xs text-zinc-500">
-        &copy; {new Date().getFullYear()} RewardPlatform. All rights reserved. | <Link href="/terms" className="text-indigo-400 hover:underline">Terms of Service</Link>
+        &copy; {new Date().getFullYear()} GamesSurEarn. All rights reserved. | <Link href="/terms" className="text-indigo-400 hover:underline">Terms of Service</Link>
       </footer>
     </div>
   );

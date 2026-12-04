@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
 import { evaluateCoinFlip } from "@/lib/games";
-import { isGameAdGateEnabled, verifyAndConsumeGamePassToken } from "@/lib/ad-gate";
+import { isGameAdGateEnabled, verifyAndConsumeGamePassTokenPersistent } from "@/lib/ad-gate";
 import crypto from "crypto";
 
 const MAX_FREE_FLIPS_PER_DAY = 5;
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Rate limit
-    const limit = rateLimit(`coinflip:${userId}`, 30, 60 * 1000);
+    const limit = await rateLimitAsync(`coinflip:${userId}`, 30, 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (isFree && isGameAdGateEnabled()) {
-      const gate = verifyAndConsumeGamePassToken(adPassToken, userId);
+      const gate = await verifyAndConsumeGamePassTokenPersistent(adPassToken, userId);
       if (!gate.valid) {
         return NextResponse.json({ success: false, message: gate.reason }, { status: 403 });
       }
@@ -149,14 +149,23 @@ export async function POST(req: NextRequest) {
           freeFlipsRemaining: Math.max(0, MAX_FREE_FLIPS_PER_DAY - (freeCount + 1)),
         };
       } else {
-        // Standard Wager Mode (50 to 1,000 Coins)
-        if (wagerAmount < 25 || wagerAmount > 2000) {
-          throw new Error("Wager must be between 25 and 2,000 Coins.");
+        // Standard Wager Mode (10 to 140 Coins, max profit 133 < 150)
+        if (wagerAmount < 10 || wagerAmount > 140) {
+          throw new Error("Wager must be between 10 and 140 Coins.");
         }
 
         if (wallet.availableCoins < wagerAmount) {
           throw new Error("Insufficient balance for this wager.");
         }
+
+        const freeCount = await tx.walletTransaction.count({
+          where: {
+            wallet: { userId },
+            type: "OFFER_REWARD",
+            referenceId: { startsWith: `COINFLIP-FREE-${userId}-` },
+            createdAt: { gte: todayStart },
+          },
+        });
 
         // Deduct wager
         let newBalance = wallet.availableCoins - wagerAmount;
@@ -179,6 +188,9 @@ export async function POST(req: NextRequest) {
               availableCoins: { decrement: wagerAmount },
             },
           });
+          if (updated.availableCoins < 0) {
+            throw new Error("Insufficient balance for this wager.");
+          }
           newBalance = updated.availableCoins;
         }
 
@@ -201,7 +213,7 @@ export async function POST(req: NextRequest) {
           outcome,
           coinsDelta: profit,
           newBalance,
-          freeFlipsRemaining: 0,
+          freeFlipsRemaining: Math.max(0, MAX_FREE_FLIPS_PER_DAY - freeCount),
         };
       }
     });
@@ -216,6 +228,7 @@ export async function POST(req: NextRequest) {
       freeFlipsRemaining: result.freeFlipsRemaining,
       provablyFair: {
         serverHash,
+        serverSeed,
         clientSeed,
         nonce,
       },

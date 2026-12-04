@@ -16,8 +16,15 @@ export async function GET() {
   }
 
   const userId = (session.user as any).id as string;
-  const appId = process.env.CPX_APP_ID || "cpx_partner_preview";
-  
+  const appId = process.env.CPX_APP_ID?.trim();
+
+  if (!appId || appId === "your_cpx_app_id_here") {
+    return NextResponse.json(
+      { message: "CPX Research is not configured yet. Please set CPX_APP_ID in environment variables." },
+      { status: 503 }
+    );
+  }
+
   // CPX Research URL format:
   // https://offers.cpx-research.com/index.php?app_id={app_id}&ext_user_id={user_id}
   const url = `https://offers.cpx-research.com/index.php?app_id=${encodeURIComponent(

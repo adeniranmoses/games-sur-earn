@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Star, Zap, Lock, ExternalLink, ShieldCheck, X, Loader2 } from "lucide-react";
+import { Star, Zap, ExternalLink, ShieldCheck, X, Loader2 } from "lucide-react";
 import { PartnerCardData } from "@/types/gpt";
 
 const SURVEY_PARTNERS: PartnerCardData[] = [
@@ -24,56 +24,6 @@ const SURVEY_PARTNERS: PartnerCardData[] = [
     category: "Worldwide Surveys",
     isUnlocked: true,
   },
-  {
-    id: "inbrain",
-    name: "InBrain.ai",
-    type: "SURVEY",
-    rating: 4.6,
-    tag: "Mobile Optimized",
-    category: "Short Studies",
-    isUnlocked: false,
-  },
-];
-
-const OFFER_PARTNERS: PartnerCardData[] = [
-  {
-    id: "torox",
-    name: "Torox",
-    type: "OFFER",
-    rating: 4.9,
-    bonusPercent: 30,
-    tag: "Mobile Games",
-    category: "App Milestones",
-    isUnlocked: true,
-  },
-  {
-    id: "adgate",
-    name: "AdGate Media",
-    type: "OFFER",
-    rating: 4.7,
-    tag: "Fast Crediting",
-    bonusPercent: 50,
-    category: "Free Trials & Quizzes",
-    isUnlocked: true,
-  },
-  {
-    id: "ayetstudios",
-    name: "Ayet Studios",
-    type: "OFFER",
-    rating: 4.6,
-    tag: "High Payouts",
-    category: "Gaming & Apps",
-    isUnlocked: true,
-  },
-  {
-    id: "lootably",
-    name: "Lootably",
-    type: "OFFER",
-    rating: 4.8,
-    tag: "Videos & Tasks",
-    category: "Multi-Reward Offers",
-    isUnlocked: true,
-  },
 ];
 
 // ─── BitLabs iframe modal ─────────────────────────────────────────────────────
@@ -90,7 +40,7 @@ function BitLabsWallModal({ onClose }: { onClose: () => void }) {
         if (data.url) {
           setIframeUrl(data.url);
         } else {
-          setError("Failed to load survey wall. Please try again.");
+          setError(data.message || "Failed to load survey wall. Please try again.");
         }
       })
       .catch(() => setError("Connection error. Please try again."))
@@ -182,7 +132,7 @@ function CpxWallModal({ onClose }: { onClose: () => void }) {
         if (data.url) {
           setIframeUrl(data.url);
         } else {
-          setError("Failed to generate CPX Research survey wall. Please try again.");
+          setError(data.message || "Failed to generate CPX Research survey wall. Please try again.");
         }
       })
       .catch(() => setError("Network error loading CPX Research. Please check your connection."))
@@ -261,58 +211,6 @@ function CpxWallModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Coming Soon modal for unconnected partners ───────────────────────────────
-function PlaceholderWallModal({
-  partner,
-  onClose,
-}: {
-  partner: PartnerCardData;
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-      <div className="relative w-full max-w-md p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-xl flex flex-col gap-3 text-[#102A43]">
-        <div className="flex items-start justify-between">
-          <div>
-            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-[#EAF3FF] text-[#1769D2]">
-              {partner.type} WALL
-            </span>
-            <h3 className="text-lg font-bold mt-1 text-[#102A43]">{partner.name}</h3>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              Rating: {partner.rating}/5.0 · {partner.category}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-7 h-7 rounded-lg hover:bg-gray-100 text-[#64748B] hover:text-[#102A43] transition-colors flex items-center justify-center cursor-pointer text-sm font-bold"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-[#F5F7FA] border border-[#E2E8F0] text-xs text-[#64748B] leading-relaxed space-y-1.5">
-          <p>
-            <strong className="text-[#102A43]">Integration Status:</strong> Coming Soon
-          </p>
-          <p>
-            {partner.name} integration is in progress. Once connected, this window will
-            securely embed their live offerwall so you can start earning Coins.
-          </p>
-        </div>
-
-        <div className="flex items-center justify-end pt-1">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-gray-100 hover:bg-gray-200 text-[#102A43] transition-colors cursor-pointer"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function PartnerWalls() {
   const [selectedPartner, setSelectedPartner] = useState<PartnerCardData | null>(null);
@@ -376,17 +274,10 @@ export default function PartnerWalls() {
               </div>
 
               <div className="flex items-center justify-between pt-2.5 border-t border-[#E2E8F0] text-xs">
-                {partner.isUnlocked ? (
-                  <div className="flex items-center gap-1 text-emerald-600 font-semibold text-[11px]">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Unlocked & Ready</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1 text-[#94A3B8] text-[11px]">
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Unlocks Level 2</span>
-                  </div>
-                )}
+                <div className="flex items-center gap-1 text-emerald-600 font-semibold text-[11px]">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Unlocked & Ready</span>
+                </div>
 
                 <button
                   onClick={() => handleOpenWall(partner)}
@@ -402,65 +293,6 @@ export default function PartnerWalls() {
         </div>
       </div>
 
-      {/* ── SECTION 2: OFFER PARTNERS ── */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-bold text-[#102A43] tracking-tight flex items-center gap-2">
-              Offerwall Networks
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EAF3FF] text-[#1769D2]">
-                Instant Multipliers
-              </span>
-            </h3>
-            <p className="text-xs text-[#64748B]">
-              Major offerwalls for gaming quests, trials, and quick app installs.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {OFFER_PARTNERS.map((partner) => (
-            <div
-              key={partner.id}
-              className="p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#1769D2]/40 hover:shadow-xs transition-all flex flex-col justify-between gap-3"
-            >
-              <div className="flex flex-col gap-2">
-                <div className="flex items-start justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-[#EAF3FF] flex items-center justify-center font-bold text-[#1769D2] text-sm">
-                    {partner.name.slice(0, 2)}
-                  </div>
-                  {partner.bonusPercent && (
-                    <span className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      +{partner.bonusPercent}%
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <h4 className="font-bold text-sm text-[#102A43]">
-                    {partner.name}
-                  </h4>
-                  <div className="flex items-center gap-1 text-xs text-[#64748B] mt-0.5">
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
-                    <span className="font-bold text-[#102A43] text-xs">{partner.rating}</span>
-                    <span className="text-[#CBD5E1]">•</span>
-                    <span className="text-[11px] text-[#64748B]">{partner.tag}</span>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                onClick={() => handleOpenWall(partner)}
-                className="w-full py-2 rounded-xl bg-[#F5F7FA] hover:bg-[#1769D2] text-[#102A43] hover:text-white border border-[#E2E8F0] font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>Launch {partner.name}</span>
-                <ExternalLink className="w-3 h-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* ── MODALS ── */}
       {selectedPartner?.id === "bitlabs" && (
         <BitLabsWallModal onClose={() => setSelectedPartner(null)} />
@@ -468,13 +300,6 @@ export default function PartnerWalls() {
 
       {selectedPartner?.id === "cpxresearch" && (
         <CpxWallModal onClose={() => setSelectedPartner(null)} />
-      )}
-
-      {selectedPartner && selectedPartner.id !== "bitlabs" && selectedPartner.id !== "cpxresearch" && (
-        <PlaceholderWallModal
-          partner={selectedPartner}
-          onClose={() => setSelectedPartner(null)}
-        />
       )}
     </div>
   );

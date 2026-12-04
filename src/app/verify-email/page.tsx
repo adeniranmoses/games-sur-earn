@@ -34,8 +34,10 @@ function VerifyEmailContent() {
     let ignore = false;
     const verify = async () => {
       try {
-        const res = await fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}`, {
-          method: "GET",
+        const res = await fetch("/api/auth/verify-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
         });
         const data = await res.json();
         if (ignore) return;

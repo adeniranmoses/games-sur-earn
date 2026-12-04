@@ -14,6 +14,7 @@ export interface AdNetworkConfig {
   monetagZoneId?: string;
   adsenseClientId?: string;
   adsterraKey?: string;
+  adsterraDirectUrl?: string;
   enabledForGames: boolean;
   rewardCoinsPerAd: number;
 }
@@ -23,6 +24,7 @@ export const AD_CONFIG: AdNetworkConfig = {
   monetagZoneId: process.env.NEXT_PUBLIC_MONETAG_ZONE_ID || "",
   adsenseClientId: process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || "",
   adsterraKey: process.env.NEXT_PUBLIC_ADSTERRA_KEY || "",
+  adsterraDirectUrl: process.env.NEXT_PUBLIC_ADSTERRA_DIRECT_URL || "",
   enabledForGames: process.env.NEXT_PUBLIC_GATE_GAMES_WITH_ADS !== "false",
   rewardCoinsPerAd: 50,
 };
@@ -44,6 +46,26 @@ declare global {
 }
 
 /**
+ * Resolves the Adsterra Direct Link URL for opening in a new tab.
+ * Never opens a raw `.js` script URL (`invoke.js`) as a webpage.
+ */
+export function resolveAdsterraDirectUrl(
+  adsterraDirectUrl?: string,
+  adsterraKey?: string
+): string | null {
+  const direct = adsterraDirectUrl?.trim();
+  if (direct) return direct;
+
+  const key = adsterraKey?.trim();
+  if (!key) return null;
+  if (key.startsWith("http://") || key.startsWith("https://")) {
+    return key;
+  }
+
+  return `https://www.profitablecpmrate.com/${encodeURIComponent(key)}`;
+}
+
+/**
  * Triggers a live ad network SDK event.
  * Returns true if the live ad was fulfilled, or false if fallback to the built-in video player is needed.
  *
@@ -52,8 +74,7 @@ declare global {
  *  - adsense  → adBreak() callback SDK (H5 Games)
  *  - adsterra → opens a Direct Link ad in a new tab; resolves true after the
  *                minimum view window (10 s) so the user earns their reward.
- *                Adsterra has no JS callback API, so the tab + timer approach
- *                is the standard integration pattern for rewarded flows.
+ *                If a popup blocker blocks the tab, resolves false to use the fallback player.
  */
 export async function triggerLiveAd(): Promise<boolean> {
   if (typeof window === "undefined") return false;
@@ -101,39 +122,48 @@ export async function triggerLiveAd(): Promise<boolean> {
   }
 
   // 3. Adsterra Direct Link (Rewarded tab-open pattern)
-  //
-  // Adsterra does not expose a JS callback API. The standard rewarded flow is:
-  //   a) Open the Direct Link in a new tab so the ad impression registers.
-  //   b) Wait a minimum dwell time (10 s) so RPM is counted by the network.
-  //   c) Resolve true — the server session token + duration check in
-  //      /api/ads/watch still validates minimum watch time server-side.
-  if (AD_CONFIG.network === "adsterra" && AD_CONFIG.adsterraKey) {
+  if (AD_CONFIG.network === "adsterra") {
+    const adUrl = resolveAdsterraDirectUrl(
+      AD_CONFIG.adsterraDirectUrl,
+      AD_CONFIG.adsterraKey
+    );
+    if (!adUrl) return false;
+
     return new Promise<boolean>((resolve) => {
-      // Build the Adsterra direct-link URL from the publisher key
-      const adUrl = `https://www.profitableratecpm.com/${AD_CONFIG.adsterraKey}/invoke.js`;
-
-      // Open in a new tab (non-blocking — user stays on the game page)
       const tab = window.open(adUrl, "_blank", "noopener,noreferrer");
+      if (!tab) {
+        // Popup blocked — fall back immediately to the built-in video ad player
+        resolve(false);
+        return;
+      }
 
-      // Minimum 10-second dwell window for the impression to register
       const ADSTERRA_MIN_DWELL_MS = 10_000;
-
-      const timer = setTimeout(() => {
-        // Attempt a polite close of the ad tab (browsers may block this)
+      setTimeout(() => {
         try {
-          if (tab && !tab.closed) tab.close();
+          if (!tab.closed) tab.close();
         } catch {
           // Silently ignore cross-origin tab-close restrictions
         }
         resolve(true);
       }, ADSTERRA_MIN_DWELL_MS);
-
-      // If the user manually closes the tab before dwell time, still resolve
-      // after the timer — we cannot reliably detect external tab-close events.
-      // The server-side duration check in /api/ads/watch is the authoritative guard.
-      void timer; // suppress unused-var lint warning
     });
   }
 
   return false;
+}
+
+/**
+ * Triggers a live ad and guarantees at least `minMs` elapsed if it succeeds,
+ * matching the server's minimum watch window for live ad claims.
+ */
+export async function triggerLiveAdWithMinWait(minMs = 5200): Promise<boolean> {
+  const startedAt = Date.now();
+  const completed = await triggerLiveAd();
+  if (!completed) return false;
+
+  const elapsedMs = Date.now() - startedAt;
+  if (elapsedMs < minMs) {
+    await new Promise((resolve) => setTimeout(resolve, minMs - elapsedMs));
+  }
+  return true;
 }

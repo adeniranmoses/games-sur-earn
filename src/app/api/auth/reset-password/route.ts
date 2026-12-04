@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/rate-limit";
+import { rateLimitAsync, getClientIp, rateLimitExceededResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req);
     // Rate limit: max 5 password reset submissions per 15 minutes per IP
-    const limit = rateLimit(`reset_password:${ip}`, 5, 15 * 60 * 1000);
+    const limit = await rateLimitAsync(`reset_password:${ip}`, 5, 15 * 60 * 1000);
     if (!limit.success) {
       return rateLimitExceededResponse(limit);
     }

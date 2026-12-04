@@ -57,6 +57,9 @@ export default async function AdminPage() {
     rawRedemptions,
     rawUsers,
     rawAuditLogs,
+    rawOffers,
+    rawQuests,
+    rawProducts,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: { accountStatus: "ACTIVE" } }),
@@ -122,6 +125,15 @@ export default async function AdminPage() {
         },
       },
     }),
+    prisma.offer.findMany({
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.quest.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+    }),
+    prisma.giftCardProduct.findMany({
+      orderBy: { coinsCost: "asc" },
+    }),
   ]);
 
   const stats = {
@@ -176,12 +188,59 @@ export default async function AdminPage() {
     createdAt: log.createdAt.toISOString(),
   }));
 
+  const initialOffers = rawOffers.map((o) => ({
+    id: o.id,
+    title: o.title,
+    description: o.description,
+    provider: o.provider,
+    category: o.category,
+    difficulty: o.difficulty,
+    rewardCoins: o.rewardCoins,
+    timeEstimate: o.timeEstimate,
+    device: o.device,
+    countryCode: o.countryCode,
+    instructions: o.instructions,
+    externalUrl: o.externalUrl,
+    isActive: o.isActive,
+  }));
+
+  const initialQuests = rawQuests.map((q) => ({
+    id: q.id,
+    slug: q.slug,
+    title: q.title,
+    description: q.description,
+    category: q.category,
+    rewardType: q.rewardType,
+    rewardAmount: q.rewardAmount,
+    rewardDisplay: q.rewardDisplay,
+    actionLabel: q.actionLabel,
+    actionUrl: q.actionUrl,
+    isRecurring: q.isRecurring,
+    isActive: q.isActive,
+  }));
+
+  const initialProducts = rawProducts.map((p) => ({
+    id: p.id,
+    title: p.title,
+    brand: p.brand,
+    description: p.description,
+    countryCode: p.countryCode,
+    currency: p.currency,
+    faceValue: Number(p.faceValue),
+    coinsCost: p.coinsCost,
+    imageUrl: p.imageUrl,
+    isActive: p.isActive,
+  }));
+
   return (
     <AdminClient
       stats={stats}
       initialRedemptions={initialRedemptions}
       initialUsers={initialUsers}
       initialAuditLogs={initialAuditLogs}
+      initialOffers={initialOffers}
+      initialQuests={initialQuests}
+      initialProducts={initialProducts}
     />
   );
 }

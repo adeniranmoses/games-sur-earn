@@ -19,5 +19,12 @@ export async function GET() {
   const userId = (session.user as any).id as string;
   const url = bitlabsAdapter.generateLaunchUrl(userId);
 
+  if (!url) {
+    return NextResponse.json(
+      { message: "BitLabs is not configured yet. Please set BITLABS_APP_TOKEN in environment variables." },
+      { status: 503 }
+    );
+  }
+
   return NextResponse.json({ url });
 }
