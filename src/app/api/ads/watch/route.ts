@@ -21,6 +21,7 @@ import { prisma } from "@/lib/prisma";
 import { rateLimitAsync, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { assertNoVpn } from "@/lib/fraud";
 import { signGamePassToken } from "@/lib/ad-gate";
+import { hasLiveAdNetwork } from "@/lib/ads-config";
 import crypto from "crypto";
 
 const AD_TIERS = {
@@ -99,10 +100,7 @@ function startOfTodayUTC(): Date {
 }
 
 function hasLiveAdNetworkConfigured(): boolean {
-  return (
-    Boolean(process.env.NEXT_PUBLIC_AD_NETWORK) &&
-    process.env.NEXT_PUBLIC_AD_NETWORK !== "sample"
-  );
+  return hasLiveAdNetwork(process.env.NEXT_PUBLIC_AD_NETWORK);
 }
 
 function getMinRequiredWatchMs(durationSec: number, isLiveAd: boolean): number {

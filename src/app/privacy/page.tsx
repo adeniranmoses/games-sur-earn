@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 
-export const metadata = {
-  title: "Privacy Policy – GamesSurEarn",
+export const metadata: Metadata = {
+  title: "Privacy Policy",
   description: "Learn how GamesSurEarn collects, safeguards, and handles your personal data.",
+  alternates: {
+    canonical: "/privacy",
+  },
 };
 
 export default function PrivacyPage() {

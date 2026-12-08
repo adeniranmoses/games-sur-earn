@@ -1,6 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import crypto from "crypto";
-import { resolveAdsterraDirectUrl } from "../ads-config";
+import {
+  getOrderedNetworks,
+  hasLiveAdNetwork,
+  parseAdNetworks,
+  resetAdRotationForTest,
+  resolveAdsterraDirectUrl,
+  triggerLiveAd,
+  type AdNetworkConfig,
+} from "../ads-config";
 
 const AD_TIERS = {
   STANDARD: { coinsPerAd: 50, duration: 15 },
@@ -100,5 +108,160 @@ describe("Adsterra Direct Link Integration", () => {
 
   it("returns null when both adsterraDirectUrl and adsterraKey are empty", () => {
     expect(resolveAdsterraDirectUrl("", "")).toBeNull();
+  });
+});
+
+describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
+  afterEach(() => {
+    resetAdRotationForTest();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("parses single and comma-separated ad networks while ignoring duplicates and sample", () => {
+    expect(parseAdNetworks("sample")).toEqual([]);
+    expect(parseAdNetworks("monetag")).toEqual(["monetag"]);
+    expect(parseAdNetworks("monetag,adsterra")).toEqual(["monetag", "adsterra"]);
+    expect(parseAdNetworks(" adsterra , monetag , adsterra , invalid ")).toEqual([
+      "adsterra",
+      "monetag",
+    ]);
+    expect(hasLiveAdNetwork("monetag,adsterra")).toBe(true);
+    expect(hasLiveAdNetwork("sample")).toBe(false);
+    expect(hasLiveAdNetwork("unknown")).toBe(false);
+  });
+
+  it("orders networks round-robin in rotate mode and preserves order in fallback mode", () => {
+    expect(getOrderedNetworks(["monetag", "adsterra"], "rotate", 0)).toEqual([
+      "monetag",
+      "adsterra",
+    ]);
+    expect(getOrderedNetworks(["monetag", "adsterra"], "rotate", 1)).toEqual([
+      "adsterra",
+      "monetag",
+    ]);
+    expect(getOrderedNetworks(["monetag", "adsterra"], "fallback", 1)).toEqual([
+      "monetag",
+      "adsterra",
+    ]);
+  });
+
+  it("alternates primary impressions between Monetag and Adsterra in rotate mode so both earn", async () => {
+    vi.useFakeTimers();
+    const showMonetag = vi.fn().mockResolvedValue(undefined);
+    const closeSpy = vi.fn();
+    const openSpy = vi.fn().mockReturnValue({ closed: false, close: closeSpy });
+
+    vi.stubGlobal("window", {
+      show_12345: showMonetag,
+      open: openSpy,
+    });
+
+    const config: AdNetworkConfig = {
+      network: "monetag,adsterra",
+      networks: ["monetag", "adsterra"],
+      strategy: "rotate",
+      monetagZoneId: "12345",
+      adsterraDirectUrl: "https://adsterra.example/direct",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    // First impression -> Monetag
+    expect(await triggerLiveAd(config)).toBe(true);
+    expect(showMonetag).toHaveBeenCalledTimes(1);
+    expect(openSpy).not.toHaveBeenCalled();
+
+    // Second impression -> Adsterra
+    const secondPending = triggerLiveAd(config);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await secondPending).toBe(true);
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(showMonetag).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to Adsterra Direct Link when Monetag fails in fallback mode", async () => {
+    vi.useFakeTimers();
+    const showMonetag = vi.fn().mockRejectedValue(new Error("No fill"));
+    const closeSpy = vi.fn();
+    const openSpy = vi.fn().mockReturnValue({ closed: false, close: closeSpy });
+
+    vi.stubGlobal("window", {
+      show_12345: showMonetag,
+      open: openSpy,
+    });
+
+    const config: AdNetworkConfig = {
+      network: "monetag,adsterra",
+      networks: ["monetag", "adsterra"],
+      strategy: "fallback",
+      monetagZoneId: "12345",
+      adsterraDirectUrl: "https://adsterra.example/direct",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    const pending = triggerLiveAd(config);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const result = await pending;
+
+    expect(result).toBe(true);
+    expect(showMonetag).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://adsterra.example/direct",
+      "_blank",
+      "noopener,noreferrer"
+    );
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back from Adsterra to Monetag when Adsterra is popup-blocked", async () => {
+    const showMonetag = vi.fn().mockResolvedValue(undefined);
+    const openSpy = vi.fn().mockReturnValue(null);
+
+    vi.stubGlobal("window", {
+      show_12345: showMonetag,
+      open: openSpy,
+    });
+
+    const config: AdNetworkConfig = {
+      network: "adsterra,monetag",
+      networks: ["adsterra", "monetag"],
+      strategy: "fallback",
+      monetagZoneId: "12345",
+      adsterraDirectUrl: "https://adsterra.example/direct",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    const result = await triggerLiveAd(config);
+    expect(result).toBe(true);
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(showMonetag).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns false to fall back to built-in player if both Monetag and Adsterra fail", async () => {
+    const showMonetag = vi.fn().mockRejectedValue(new Error("No fill"));
+    const openSpy = vi.fn().mockReturnValue(null);
+
+    vi.stubGlobal("window", {
+      show_12345: showMonetag,
+      open: openSpy,
+    });
+
+    const config: AdNetworkConfig = {
+      network: "monetag,adsterra",
+      networks: ["monetag", "adsterra"],
+      strategy: "fallback",
+      monetagZoneId: "12345",
+      adsterraDirectUrl: "https://adsterra.example/direct",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    const result = await triggerLiveAd(config);
+    expect(result).toBe(false);
+    expect(showMonetag).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledTimes(1);
   });
 });

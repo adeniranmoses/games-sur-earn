@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Scale } from "lucide-react";
 
-export const metadata = {
-  title: "Terms of Service – GamesSurEarn",
+export const metadata: Metadata = {
+  title: "Terms of Service",
   description: "Terms and conditions for earning and redeeming rewards on GamesSurEarn.",
+  alternates: {
+    canonical: "/terms",
+  },
 };
 
 export default function TermsPage() {

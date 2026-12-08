@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Loader2, Volume2, VolumeX, Sparkles } from "lucide-react";
-import { AD_CONFIG, triggerLiveAdWithMinWait } from "@/lib/ads-config";
+import { AD_CONFIG, hasLiveAdNetwork, triggerLiveAdWithMinWait } from "@/lib/ads-config";
 
 interface GameAdGateModalProps {
   isOpen: boolean;
@@ -202,7 +202,7 @@ function GameAdGateModalContent({
 
     // Trigger Live Ad Network (Monetag / AdSense H5 / Adsterra) if active;
     // only launch the fallback video player if the live SDK fails or is unavailable.
-    if (AD_CONFIG.network !== "sample") {
+    if (hasLiveAdNetwork(AD_CONFIG.network)) {
       triggerLiveAdWithMinWait()
         .then((completed) => {
           if (!mounted) return;

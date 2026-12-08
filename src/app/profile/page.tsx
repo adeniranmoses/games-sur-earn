@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { redirect } from "next/navigation";
@@ -6,6 +7,11 @@ import { Header } from "@/components/v2/Header";
 import { BottomNav } from "@/components/v2/BottomNav";
 import CopyButton from "@/components/CopyButton";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Profile",
+  robots: { index: false, follow: false },
+};
 import {
   ShieldCheck,
   ShieldAlert,

@@ -10,7 +10,7 @@ import {
   VolumeX,
   AlertTriangle,
 } from "lucide-react";
-import { AD_CONFIG, triggerLiveAdWithMinWait } from "@/lib/ads-config";
+import { AD_CONFIG, hasLiveAdNetwork, triggerLiveAdWithMinWait } from "@/lib/ads-config";
 
 interface AdTierInfo {
   tier: "STANDARD" | "GOLD" | "PREMIUM";
@@ -151,7 +151,7 @@ export default function AdsClient({
       requiredDurationRef.current = duration;
 
       // If configured for real ad networks, attempt live SDK display first
-      if (AD_CONFIG.network !== "sample") {
+      if (hasLiveAdNetwork(AD_CONFIG.network)) {
         const liveWatched = await triggerLiveAdWithMinWait();
         if (liveWatched) {
           setIsStarting(false);

@@ -1,20 +1,27 @@
 import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/lib/site-url";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXTAUTH_URL || "https://gamessurearn.com";
+  const baseUrl = getSiteUrl();
 
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/quests", "/earn", "/ads", "/withdraw", "/terms", "/privacy", "/login", "/register"],
+        allow: ["/", "/terms", "/privacy"],
         disallow: [
+          "/api/",
           "/admin",
-          "/admin/*",
-          "/api/admin/*",
-          "/api/cron/*",
-          "/api/webhooks/*",
+          "/admin/",
           "/profile",
+          "/earn",
+          "/ads",
+          "/quests",
+          "/withdraw",
+          "/verify-email",
+          "/forgot-password",
+          "/reset-password",
+          "/r/",
         ],
       },
     ],
