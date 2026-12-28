@@ -39,7 +39,7 @@ export async function GET() {
 
     const userId = (session.user as any).id as string;
 
-    // 1. Try the persistent Notification table first (gracefully fall back if table is not yet pushed)
+    // 1. Fetch persistent notifications (gracefully skip if table is not yet pushed)
     let persistedNotifications: Array<{
       id: string;
       type: string;
@@ -47,6 +47,7 @@ export async function GET() {
       message: string;
       icon: string;
       isRead: boolean;
+      metadata: string | null;
       createdAt: Date;
     }> = [];
 
@@ -62,6 +63,7 @@ export async function GET() {
           message: true,
           icon: true,
           isRead: true,
+          metadata: true,
           createdAt: true,
         },
       });
@@ -72,49 +74,77 @@ export async function GET() {
       }
     }
 
-    if (persistedNotifications.length > 0) {
-      const notifications = persistedNotifications.map((n) => ({
+    const persistedItems = persistedNotifications.map((n) => {
+      let coins = 0;
+      if (n.metadata) {
+        try {
+          const meta = JSON.parse(n.metadata) as Record<string, unknown>;
+          const rawCoins = meta.coins ?? meta.coinsRefunded ?? meta.bonusCoins ?? 0;
+          if (typeof rawCoins === "number" && Number.isFinite(rawCoins)) {
+            coins = Math.abs(Math.round(rawCoins));
+          }
+        } catch {
+          // Ignore malformed metadata JSON
+        }
+      }
+
+      return {
         id: n.id,
         icon: n.icon,
         label: n.title,
         description: n.message,
+        coins,
+        positive: n.type !== "REDEMPTION_REJECTED",
         isRead: n.isRead,
         createdAt: n.createdAt.toISOString(),
-      }));
+      };
+    });
 
-      const unreadCount = persistedNotifications.filter((n) => !n.isRead).length;
-      return NextResponse.json({ notifications, unreadCount });
-    }
+    const persistedTypes = new Set(persistedNotifications.map((n) => n.type));
 
-    // 2. Fallback: format recent wallet transactions as notification cards
+    // 2. Also fetch recent wallet transactions so activity stays visible alongside persisted alerts
     const transactions = await prisma.walletTransaction.findMany({
       where: { wallet: { userId } },
       orderBy: { createdAt: "desc" },
-      take: 8,
+      take: 10,
       select: {
         id: true,
         type: true,
+        provider: true,
         coins: true,
         description: true,
         createdAt: true,
       },
     });
 
-    const notifications = transactions.map((tx) => {
-      const meta = TX_TYPE_META[tx.type] ?? { icon: "💰", label: tx.type, positive: true };
-      return {
-        id: tx.id,
-        icon: meta.icon,
-        label: meta.label,
-        description: tx.description,
-        coins: tx.coins,
-        positive: meta.positive,
-        isRead: true, // Treat ledger-based fallback items as already read
-        createdAt: tx.createdAt.toISOString(),
-      };
-    });
+    const ledgerItems = transactions
+      .filter((tx) => {
+        if (persistedTypes.has("RAFFLE_WIN") && tx.provider === "community_raffle") return false;
+        if (persistedTypes.has("LEADERBOARD_PRIZE") && tx.provider === "leaderboard_payout") return false;
+        if (persistedTypes.has("REDEMPTION_APPROVED") && tx.type === "WITHDRAWAL_PAID") return false;
+        if (persistedTypes.has("REDEMPTION_REJECTED") && tx.type === "WITHDRAWAL_REFUND") return false;
+        return true;
+      })
+      .map((tx) => {
+        const meta = TX_TYPE_META[tx.type] ?? { icon: "💰", label: tx.type, positive: true };
+        return {
+          id: `tx-${tx.id}`,
+          icon: meta.icon,
+          label: meta.label,
+          description: tx.description,
+          coins: tx.coins,
+          positive: meta.positive,
+          isRead: true, // Treat ledger-based items as already read
+          createdAt: tx.createdAt.toISOString(),
+        };
+      });
 
-    return NextResponse.json({ notifications, unreadCount: 0 });
+    const notifications = [...persistedItems, ...ledgerItems]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 15);
+
+    const unreadCount = persistedNotifications.filter((n) => !n.isRead).length;
+    return NextResponse.json({ notifications, unreadCount });
   } catch (error: any) {
     console.error("[Notifications GET] Error:", error.message);
     return NextResponse.json({ message: "Failed to load notifications." }, { status: 500 });

@@ -167,32 +167,31 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        // Deduct wager
-        let newBalance = wallet.availableCoins - wagerAmount;
+        // Atomically guard sufficient wager balance and settle outcome in one update
         const profit = isWin ? Math.floor(wagerAmount * 0.95) : -wagerAmount; // 1.95x multiplier
-        // payout calculated in ledger
+        const updated = await tx.wallet.updateMany({
+          where: {
+            id: wallet.id,
+            availableCoins: { gte: wagerAmount },
+          },
+          data: isWin
+            ? {
+                availableCoins: { increment: profit },
+                lifetimeEarnedCoins: { increment: profit },
+              }
+            : {
+                availableCoins: { decrement: wagerAmount },
+              },
+        });
 
-        if (isWin) {
-          const updated = await tx.wallet.update({
-            where: { id: wallet.id },
-            data: {
-              availableCoins: { increment: profit },
-              lifetimeEarnedCoins: { increment: profit },
-            },
-          });
-          newBalance = updated.availableCoins;
-        } else {
-          const updated = await tx.wallet.update({
-            where: { id: wallet.id },
-            data: {
-              availableCoins: { decrement: wagerAmount },
-            },
-          });
-          if (updated.availableCoins < 0) {
-            throw new Error("Insufficient balance for this wager.");
-          }
-          newBalance = updated.availableCoins;
+        if (updated.count === 0) {
+          throw new Error("Insufficient balance for this wager.");
         }
+
+        const freshWallet = await tx.wallet.findUniqueOrThrow({
+          where: { id: wallet.id },
+        });
+        const newBalance = freshWallet.availableCoins;
 
         await tx.walletTransaction.create({
           data: {
@@ -216,6 +215,9 @@ export async function POST(req: NextRequest) {
           freeFlipsRemaining: Math.max(0, MAX_FREE_FLIPS_PER_DAY - freeCount),
         };
       }
+    }, {
+      maxWait: 15000,
+      timeout: 30000,
     });
 
     return NextResponse.json({

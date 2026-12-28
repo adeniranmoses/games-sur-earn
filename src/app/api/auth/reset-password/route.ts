@@ -28,9 +28,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Find the token record: either by email + code or directly by unique token
+    // Find the token record: 6-digit OTP codes must always be scoped to an email address;
+    // token-only lookup is only permitted for long cryptographic link tokens (>= 32 chars).
     let resetRecord = null;
-    if (email && typeof email === "string") {
+    if (email && typeof email === "string" && email.trim().length > 0) {
       const normalizedEmail = email.toLowerCase().trim();
       const user = await prisma.user.findUnique({
         where: { email: normalizedEmail },
@@ -45,11 +46,16 @@ export async function POST(req: NextRequest) {
           include: { user: true },
         });
       }
-    } else {
+    } else if (resetToken.length >= 32) {
       resetRecord = await prisma.passwordResetToken.findUnique({
         where: { token: resetToken },
         include: { user: true },
       });
+    } else {
+      return NextResponse.json(
+        { message: "Email address is required when resetting with a 6-digit code." },
+        { status: 400 }
+      );
     }
 
     if (!resetRecord) {
@@ -70,18 +76,18 @@ export async function POST(req: NextRequest) {
     // Hash the new password with strong salt rounds
     const newPasswordHash = await bcrypt.hash(newPassword, 12);
 
-    // Atomically update password, delete used tokens, and record audit log
-    // Update password
-    await prisma.user.update({
-      where: { id: resetRecord.userId },
-      data: {
-        passwordHash: newPasswordHash,
-      },
-    });
+    // Atomically update password and delete used tokens
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: resetRecord.userId },
+        data: {
+          passwordHash: newPasswordHash,
+        },
+      });
 
-    // Clear all reset tokens for this user
-    await prisma.passwordResetToken.deleteMany({
-      where: { userId: resetRecord.userId },
+      await tx.passwordResetToken.deleteMany({
+        where: { userId: resetRecord.userId },
+      });
     });
 
     // Add audit log asynchronously

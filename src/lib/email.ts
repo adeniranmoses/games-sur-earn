@@ -137,7 +137,7 @@ export async function sendVerificationEmail(email: string, name: string, token: 
         <table align="center" border="0" cellpadding="0" cellspacing="0" style="max-width: 560px; width: 100%; background-color: #12141a; border: 1px solid #27272a; border-radius: 16px; overflow: hidden; padding: 32px;">
           <tr>
             <td style="text-align: center; padding-bottom: 24px;">
-              <div style="display: inline-block; width: 44px; height: 44px; line-height: 44px; border-radius: 12px; background: linear-gradient(135deg, #6366f1, #a855f7); color: #ffffff; font-weight: bold; font-size: 22px;">R</div>
+              <div style="display: inline-block; width: 44px; height: 44px; line-height: 44px; border-radius: 12px; background: linear-gradient(135deg, #6366f1, #a855f7); color: #ffffff; font-weight: bold; font-size: 22px;">G</div>
               <h1 style="color: #ffffff; font-size: 22px; font-weight: 800; margin: 16px 0 6px 0; letter-spacing: -0.5px;">Confirm Your Email</h1>
               <p style="color: #a1a1aa; font-size: 14px; margin: 0;">Welcome to GamesSurEarn, ${name}!</p>
             </td>

@@ -3,7 +3,6 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import Silk from "@/components/Silk";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -76,7 +75,7 @@ function VerifyEmailContent() {
         body: JSON.stringify({ email: resendEmail }),
       });
       const data = await res.json();
-      setResendStatus("sent");
+      setResendStatus(res.ok ? "sent" : "failed");
       setResendMsg(data.message || "Verification email sent! Check your inbox.");
       if (data.devVerifyUrl) {
         setDevVerifyUrl(data.devVerifyUrl);
@@ -87,28 +86,27 @@ function VerifyEmailContent() {
     }
   };
 
-
   return (
-    <div className="w-full max-w-md p-8 rounded-3xl bg-zinc-900/80 border border-white/10 shadow-2xl backdrop-blur-xl flex flex-col items-center text-center">
+    <div className="w-full max-w-md p-8 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm flex flex-col items-center text-center">
       {status === "loading" && (
         <div className="flex flex-col items-center py-6 gap-4">
-          <div className="w-12 h-12 rounded-full border-2 border-indigo-500/20 border-t-indigo-500 animate-spin" />
-          <h2 className="text-xl font-bold text-white tracking-tight">Verifying your email...</h2>
-          <p className="text-xs text-zinc-400">Securing your account and activating rewards access.</p>
+          <div className="w-12 h-12 rounded-full border-2 border-[#1769D2]/20 border-t-[#1769D2] animate-spin" />
+          <h2 className="text-xl font-bold text-[#102A43] tracking-tight">Verifying your email...</h2>
+          <p className="text-xs text-[#64748B]">Securing your account and activating rewards access.</p>
         </div>
       )}
 
       {status === "success" && (
-        <div className="flex flex-col items-center py-4 gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-2xl text-emerald-400 shadow-lg shadow-emerald-500/20">
+        <div className="flex flex-col items-center py-4 gap-4 w-full">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-2xl text-emerald-600">
             ✓
           </div>
-          <h2 className="text-2xl font-black text-white tracking-tight">Email Verified!</h2>
-          <p className="text-sm text-zinc-300 leading-relaxed">{message}</p>
+          <h2 className="text-2xl font-bold text-[#102A43] tracking-tight">Email Verified!</h2>
+          <p className="text-sm text-[#64748B] leading-relaxed">{message}</p>
           <div className="w-full pt-4">
             <Link
               href="/login"
-              className="w-full inline-block py-3 px-6 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all"
+              className="w-full inline-block py-3 px-6 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-sm shadow-xs transition-all"
             >
               Sign In to Your Account →
             </Link>
@@ -116,17 +114,16 @@ function VerifyEmailContent() {
         </div>
       )}
 
-      {/* Shown when user tries to log in without verifying */}
       {status === "resend_mode" && (
         <div className="flex flex-col items-center py-4 gap-4 w-full">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-2xl text-amber-400">
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-2xl">
             ✉️
           </div>
-          <h2 className="text-xl font-bold text-white tracking-tight">Verify Your Email</h2>
-          <p className="text-xs text-zinc-400 leading-relaxed">{message}</p>
+          <h2 className="text-xl font-bold text-[#102A43] tracking-tight">Verify Your Email</h2>
+          <p className="text-xs text-[#64748B] leading-relaxed">{message}</p>
 
-          <div className="w-full p-4 rounded-2xl bg-white/5 border border-white/5 text-left flex flex-col gap-3">
-            <p className="text-xs font-semibold text-zinc-200">Send a new verification link:</p>
+          <div className="w-full p-4 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-left flex flex-col gap-3">
+            <p className="text-xs font-semibold text-[#102A43]">Send a new verification link:</p>
             {resendStatus !== "sent" ? (
               <form onSubmit={handleResend} className="flex flex-col gap-2">
                 <input
@@ -135,23 +132,26 @@ function VerifyEmailContent() {
                   value={resendEmail}
                   onChange={(e) => setResendEmail(e.target.value)}
                   required
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-950/70 border border-white/10 text-white text-xs placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-[#102A43] text-xs placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1769D2]"
                 />
                 <button
                   type="submit"
                   disabled={resendStatus === "submitting"}
-                  className="w-full py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white font-bold text-xs transition-colors"
+                  className="w-full py-2.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] disabled:opacity-50 text-white font-bold text-xs transition-colors cursor-pointer"
                 >
                   {resendStatus === "submitting" ? "Sending..." : "Send Verification Link"}
                 </button>
+                {resendStatus === "failed" && (
+                  <p className="text-rose-600 text-[11px] font-medium">{resendMsg}</p>
+                )}
               </form>
             ) : (
               <div className="flex flex-col gap-2">
-                <p className="text-emerald-400 text-xs">✓ {resendMsg}</p>
+                <p className="text-emerald-700 text-xs font-medium">✓ {resendMsg}</p>
                 {devVerifyUrl && (
                   <a
                     href={devVerifyUrl}
-                    className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 hover:text-white text-xs font-bold transition-colors"
+                    className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#EAF3FF] border border-[#BFDBFE] text-[#1769D2] hover:underline text-xs font-bold transition-colors"
                   >
                     🔗 Click here to verify your email (sandbox)
                   </a>
@@ -159,7 +159,7 @@ function VerifyEmailContent() {
               </div>
             )}
           </div>
-          <Link href="/login" className="text-xs text-zinc-400 hover:text-white transition-colors mt-1">
+          <Link href="/login" className="text-xs font-semibold text-[#64748B] hover:text-[#102A43] transition-colors mt-1">
             ← Back to Sign In
           </Link>
         </div>
@@ -167,15 +167,14 @@ function VerifyEmailContent() {
 
       {status === "error" && (
         <div className="flex flex-col items-center py-4 gap-4 w-full">
-          <div className="w-14 h-14 rounded-2xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-2xl text-rose-400">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-2xl text-rose-600">
             ✕
           </div>
-          <h2 className="text-xl font-bold text-white tracking-tight">Verification Failed</h2>
-          <p className="text-xs text-zinc-400 leading-relaxed">{message}</p>
+          <h2 className="text-xl font-bold text-[#102A43] tracking-tight">Verification Failed</h2>
+          <p className="text-xs text-[#64748B] leading-relaxed">{message}</p>
 
-          {/* Resend box */}
-          <div className="w-full mt-4 p-4 rounded-2xl bg-white/5 border border-white/5 text-left flex flex-col gap-3">
-            <p className="text-xs font-semibold text-zinc-200">Need a fresh verification link?</p>
+          <div className="w-full mt-2 p-4 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-left flex flex-col gap-3">
+            <p className="text-xs font-semibold text-[#102A43]">Need a fresh verification link?</p>
             {resendStatus !== "sent" ? (
               <form onSubmit={handleResend} className="flex flex-col gap-2">
                 <input
@@ -184,25 +183,26 @@ function VerifyEmailContent() {
                   value={resendEmail}
                   onChange={(e) => setResendEmail(e.target.value)}
                   required
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-950/70 border border-white/10 text-white text-xs placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-[#102A43] text-xs placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1769D2]"
                 />
                 <button
                   type="submit"
                   disabled={resendStatus === "submitting"}
-                  className="w-full py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white font-bold text-xs transition-colors"
+                  className="w-full py-2.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] disabled:opacity-50 text-white font-bold text-xs transition-colors cursor-pointer"
                 >
                   {resendStatus === "submitting" ? "Sending..." : "Resend Verification Email"}
                 </button>
+                {resendStatus === "failed" && (
+                  <p className="text-rose-600 text-[11px] font-medium">{resendMsg}</p>
+                )}
               </form>
             ) : (
               <div className="flex flex-col gap-2">
-                <p className={`text-[11px] ${resendStatus === "sent" ? "text-emerald-400" : "text-rose-400"}`}>
-                  {resendMsg}
-                </p>
+                <p className="text-[11px] text-emerald-700 font-medium">{resendMsg}</p>
                 {devVerifyUrl && (
                   <a
                     href={devVerifyUrl}
-                    className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 hover:text-white text-xs font-bold transition-colors"
+                    className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#EAF3FF] border border-[#BFDBFE] text-[#1769D2] hover:underline text-xs font-bold transition-colors"
                   >
                     🔗 Click here to verify your email (sandbox)
                   </a>
@@ -211,7 +211,7 @@ function VerifyEmailContent() {
             )}
           </div>
 
-          <Link href="/login" className="text-xs text-zinc-400 hover:text-white transition-colors mt-2">
+          <Link href="/login" className="text-xs font-semibold text-[#64748B] hover:text-[#102A43] transition-colors mt-2">
             Back to Sign In
           </Link>
         </div>
@@ -222,12 +222,10 @@ function VerifyEmailContent() {
 
 export default function VerifyEmailPage() {
   return (
-    <Silk>
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-6 selection:bg-indigo-500/30 font-sans">
-        <Suspense fallback={<div className="text-zinc-500 text-sm">Loading verification...</div>}>
-          <VerifyEmailContent />
-        </Suspense>
-      </div>
-    </Silk>
+    <div className="min-h-screen bg-[#F5F7FA] text-[#102A43] flex flex-col items-center justify-center p-6 selection:bg-[#EAF3FF] selection:text-[#1769D2] font-sans">
+      <Suspense fallback={<div className="text-[#64748B] text-sm">Loading verification...</div>}>
+        <VerifyEmailContent />
+      </Suspense>
+    </div>
   );
 }

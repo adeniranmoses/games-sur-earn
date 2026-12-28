@@ -50,7 +50,7 @@ export default async function EarnPage() {
       />
 
       {/* Main Content Viewport */}
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-5 pb-24 flex flex-col gap-5">
+      <main className="flex-1 max-w-xl md:max-w-3xl lg:max-w-5xl w-full mx-auto px-3 sm:px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] flex flex-col gap-5">
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
           <div>

@@ -47,6 +47,8 @@ export function LuckySpinWheel() {
   const [showAdModal, setShowAdModal] = useState<boolean>(false);
 
   const currentRotationRef = useRef<number>(0);
+  const spinTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Fetch initial daily spins status
   useEffect(() => {
@@ -59,6 +61,11 @@ export function LuckySpinWheel() {
         }
       })
       .catch(() => {});
+
+    return () => {
+      if (spinTimeoutRef.current) clearTimeout(spinTimeoutRef.current);
+      if (resetTimeoutRef.current) clearTimeout(resetTimeoutRef.current);
+    };
   }, []);
 
   const onSpinClick = () => {
@@ -72,6 +79,11 @@ export function LuckySpinWheel() {
 
   const executeSpin = async (adPassToken?: string) => {
     if (isSpinning || remainingSpins <= 0) return;
+
+    if (resetTimeoutRef.current) {
+      clearTimeout(resetTimeoutRef.current);
+      resetTimeoutRef.current = null;
+    }
 
     setIsSpinning(true);
     setWinMessage(null);
@@ -109,7 +121,8 @@ export function LuckySpinWheel() {
       setRotationDegree(nextTotalRotation);
 
       // Wait for 4.2s spin animation to finish
-      setTimeout(() => {
+      if (spinTimeoutRef.current) clearTimeout(spinTimeoutRef.current);
+      spinTimeoutRef.current = setTimeout(() => {
         setIsSpinning(false);
         setRemainingSpins(data.remainingSpins);
         setWinMessage(data.message);
@@ -123,6 +136,14 @@ export function LuckySpinWheel() {
             },
           })
         );
+
+        // Auto-hide the win banner and reset the wheel back to 0deg after 4.5s
+        if (resetTimeoutRef.current) clearTimeout(resetTimeoutRef.current);
+        resetTimeoutRef.current = setTimeout(() => {
+          setWinMessage(null);
+          currentRotationRef.current = 0;
+          setRotationDegree(0);
+        }, 4500);
       }, 4200);
     } catch {
       setErrorMsg("Connection error while spinning. Please try again.");
@@ -133,7 +154,7 @@ export function LuckySpinWheel() {
   return (
     <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col items-center gap-5 text-center relative overflow-hidden">
       {/* Header Badge */}
-      <div className="w-full flex items-center justify-between border-b border-[#E2E8F0] pb-3 text-left">
+      <div className="w-full flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3 text-left">
         <div className="flex items-center gap-2">
           <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
             <Trophy className="w-5 h-5" />
@@ -171,7 +192,7 @@ export function LuckySpinWheel() {
       )}
 
       {/* ── Wheel Container ── */}
-      <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center my-2">
+      <div className="relative w-56 h-56 min-[390px]:w-64 min-[390px]:h-64 sm:w-72 sm:h-72 max-w-full aspect-square flex items-center justify-center my-2">
         {/* Top Pointer Arrow */}
         <div className="absolute -top-3 z-20 flex flex-col items-center">
           <div className="w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[20px] border-t-amber-500 drop-shadow-md" />

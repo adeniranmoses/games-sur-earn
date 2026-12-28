@@ -5,6 +5,8 @@ export interface OfferRewardEvent {
   provider: string;
   offerTitle?: string;
   isReversal?: boolean;
+  isPending?: boolean;
+  isOffer?: boolean;
   rawPayload?: any;
 }
 

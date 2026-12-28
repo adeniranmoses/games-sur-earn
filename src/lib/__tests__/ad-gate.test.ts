@@ -70,20 +70,25 @@ describe("Server-Side Arcade Ad Gate Pass Tokens", () => {
       const userId = "user_persisted_1";
       const token = signGamePassToken(userId);
 
-      // Mock prisma.auditLog to simulate database persistence
+      // Mock prisma.$transaction + prisma.auditLog to simulate database persistence
       const auditLogMap = new Set<string>();
 
-      vi.spyOn(prisma.auditLog, "findFirst").mockImplementation(((args: any) => {
-        const key = args.where.details;
-        if (auditLogMap.has(key)) {
-          return Promise.resolve({ id: "log_123" });
-        }
-        return Promise.resolve(null);
-      }) as any);
+      const auditLogMock = {
+        findFirst: vi.fn((args: any) => {
+          const key = args.where.details;
+          if (auditLogMap.has(key)) {
+            return Promise.resolve({ id: "log_123" });
+          }
+          return Promise.resolve(null);
+        }),
+        create: vi.fn((args: any) => {
+          auditLogMap.add(args.data.details);
+          return Promise.resolve({ id: "log_created" });
+        }),
+      };
 
-      vi.spyOn(prisma.auditLog, "create").mockImplementation(((args: any) => {
-        auditLogMap.add(args.data.details);
-        return Promise.resolve({ id: "log_created" });
+      vi.spyOn(prisma, "$transaction").mockImplementation((async (fn: any) => {
+        return fn({ auditLog: auditLogMock });
       }) as any);
 
       // First consumption succeeds
@@ -94,6 +99,19 @@ describe("Server-Side Arcade Ad Gate Pass Tokens", () => {
       const check2 = await verifyAndConsumeGamePassTokenPersistent(token, userId);
       expect(check2.valid).toBe(false);
       expect(check2.reason).toContain("already been used");
+    });
+
+    it("rejects concurrent replay when Serializable transaction throws P2034", async () => {
+      const userId = "user_persisted_2";
+      const token = signGamePassToken(userId);
+
+      vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(
+        Object.assign(new Error("Serialization failure"), { code: "P2034" })
+      );
+
+      const check = await verifyAndConsumeGamePassTokenPersistent(token, userId);
+      expect(check.valid).toBe(false);
+      expect(check.reason).toContain("already been used");
     });
   });
 });

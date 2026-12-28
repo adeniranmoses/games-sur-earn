@@ -199,20 +199,20 @@ export function Header({ user }: HeaderProps) {
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-xs">
-        <div className="max-w-xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-1.5 sm:gap-2">
           {/* Brand / Logo */}
           <Link
             href="/"
-            className="flex items-center gap-2.5 text-left focus:outline-none cursor-pointer"
+            className="flex items-center gap-2 text-left focus:outline-none cursor-pointer shrink-0 min-w-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#1769D2] flex items-center justify-center text-white shadow-xs">
-              <Sparkles className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#1769D2] flex items-center justify-center text-white shadow-xs shrink-0">
+              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
             </div>
-            <div>
-              <span className="text-base font-bold tracking-tight text-[#102A43] block leading-tight">
+            <div className="hidden min-[430px]:block min-w-0">
+              <span className="text-sm sm:text-base font-bold tracking-tight text-[#102A43] block leading-tight truncate">
                 GamesSurEarn
               </span>
-              <span className="text-[11px] font-semibold text-[#1769D2] flex items-center gap-1">
+              <span className="hidden sm:flex text-[11px] font-semibold text-[#1769D2] items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" />
                 Rewards Live
               </span>
@@ -220,11 +220,11 @@ export function Header({ user }: HeaderProps) {
           </Link>
 
           {/* Currency & Balance Pills */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             {/* Coins / USD Pill */}
             <Link
               href="/withdraw"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full transition-all active:scale-95 cursor-pointer ${
+              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full transition-all active:scale-95 cursor-pointer shrink-0 ${
                 isCoinPulsing
                   ? "bg-amber-100 border-2 border-amber-500 scale-105 shadow-md shadow-amber-500/20"
                   : "bg-[#EAF3FF] hover:bg-[#d9eaff] border border-[#BFDBFE]"
@@ -232,21 +232,21 @@ export function Header({ user }: HeaderProps) {
               title="Click to withdraw"
             >
               <div
-                className={`w-5 h-5 rounded-full bg-amber-400 flex items-center justify-center shadow-xs transition-transform ${
+                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-amber-400 flex items-center justify-center shadow-xs transition-transform shrink-0 ${
                   isCoinPulsing ? "animate-bounce" : ""
                 }`}
               >
-                <Coins className="w-3.5 h-3.5 text-amber-950" />
+                <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-950" />
               </div>
               <div className="flex flex-col text-left">
                 <span
-                  className={`text-xs font-bold leading-none transition-colors ${
+                  className={`text-[11px] sm:text-xs font-bold leading-none transition-colors ${
                     isCoinPulsing ? "text-amber-900" : "text-[#102A43]"
                   }`}
                 >
                   {(coins || 0).toLocaleString()}
                 </span>
-                <span className="text-[10px] font-semibold text-[#1769D2] leading-none mt-0.5">
+                <span className="text-[9px] sm:text-[10px] font-semibold text-[#1769D2] leading-none mt-0.5">
                   ${usdValue}
                 </span>
               </div>
@@ -255,7 +255,7 @@ export function Header({ user }: HeaderProps) {
             {/* Tickets Pill */}
             <Link
               href="/quests"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full transition-all active:scale-95 cursor-pointer ${
+              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full transition-all active:scale-95 cursor-pointer shrink-0 ${
                 isTicketPulsing
                   ? "bg-indigo-100 border-2 border-indigo-500 scale-105 shadow-md shadow-indigo-500/20"
                   : "bg-[#F5F7FA] hover:bg-[#E2E8F0] border border-[#E2E8F0]"
@@ -263,12 +263,12 @@ export function Header({ user }: HeaderProps) {
               title="View Quests & Raffles"
             >
               <Ticket
-                className={`w-3.5 h-3.5 transition-colors ${
+                className={`w-3.5 h-3.5 transition-colors shrink-0 ${
                   isTicketPulsing ? "text-indigo-600 animate-pulse" : "text-[#1769D2]"
                 }`}
               />
               <span
-                className={`text-xs font-bold ${
+                className={`text-[11px] sm:text-xs font-bold ${
                   isTicketPulsing ? "text-indigo-900" : "text-[#102A43]"
                 }`}
               >
@@ -277,7 +277,7 @@ export function Header({ user }: HeaderProps) {
             </Link>
 
             {/* Notification Bell Dropdown */}
-            <div className="relative" ref={notificationRef}>
+            <div className="relative shrink-0" ref={notificationRef}>
               <button
                 onClick={() => {
                   const willOpen = !isNotificationsOpen;
@@ -287,7 +287,7 @@ export function Header({ user }: HeaderProps) {
                     fetch("/api/notifications", { method: "PATCH" }).catch(() => {});
                   }
                 }}
-                className={`relative w-9 h-9 rounded-full border transition-all flex items-center justify-center cursor-pointer active:scale-95 ${
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border transition-all flex items-center justify-center cursor-pointer active:scale-95 ${
                   isNotificationsOpen
                     ? "bg-[#EAF3FF] border-[#1769D2] text-[#1769D2]"
                     : "border-[#E2E8F0] hover:bg-[#F5F7FA] text-[#64748B] hover:text-[#102A43]"
@@ -303,7 +303,7 @@ export function Header({ user }: HeaderProps) {
 
               {/* Popover Dropdown */}
               {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-88 bg-white rounded-2xl shadow-xl border border-[#E2E8F0] py-3 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="absolute right-0 mt-2 w-[calc(100vw-1.5rem)] max-w-80 sm:w-88 bg-white rounded-2xl shadow-xl border border-[#E2E8F0] py-3 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                   {/* Dropdown Header */}
                   <div className="flex items-center justify-between px-4 pb-2.5 border-b border-[#F1F5F9]">
                     <div className="flex items-center gap-2">
@@ -397,7 +397,7 @@ export function Header({ user }: HeaderProps) {
             {/* Profile Avatar / Trigger */}
             <button
               onClick={handleOpenProfile}
-              className="w-9 h-9 rounded-full bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer shrink-0"
               title="Account Profile"
             >
               {user.name ? user.name.slice(0, 1).toUpperCase() : <UserIcon className="w-4 h-4" />}
@@ -406,7 +406,7 @@ export function Header({ user }: HeaderProps) {
             {/* Sign Out Button */}
             <button
               onClick={() => signOut({ callbackUrl: "/login" })}
-              className="w-9 h-9 rounded-full border border-[#E2E8F0] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-[#64748B] transition-all flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-[#E2E8F0] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-[#64748B] transition-all flex items-center justify-center cursor-pointer shrink-0"
               title="Sign out"
             >
               <LogOut className="w-4 h-4" />

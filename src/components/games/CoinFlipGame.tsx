@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Loader2, Coins, ShieldCheck, Sparkles } from "lucide-react";
 import { GameAdGateModal } from "./GameAdGateModal";
 import { AD_CONFIG } from "@/lib/ads-config";
@@ -22,6 +22,7 @@ export function CoinFlipGame() {
     nonce?: number;
   } | null>(null);
   const [showAdModal, setShowAdModal] = useState<boolean>(false);
+  const flipTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     fetch("/api/games/coinflip")
@@ -36,13 +37,40 @@ export function CoinFlipGame() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const handleBalanceUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ newCoins?: number; coinsDelta?: number }>).detail;
+      if (!detail) return;
+      if (typeof detail.newCoins === "number") {
+        setAvailableCoins(detail.newCoins);
+      } else if (typeof detail.coinsDelta === "number") {
+        setAvailableCoins((prev) => Math.max(0, prev + (detail.coinsDelta ?? 0)));
+      }
+    };
+
+    window.addEventListener("balance-updated", handleBalanceUpdate);
+    return () => {
+      window.removeEventListener("balance-updated", handleBalanceUpdate);
+      if (flipTimeoutRef.current) clearTimeout(flipTimeoutRef.current);
+    };
+  }, []);
+
   const onFlipClick = () => {
     if (isFlipping) return;
-    if (mode === "FREE" && AD_CONFIG.enabledForGames) {
-      setShowAdModal(true);
-    } else {
-      handleFlip();
+    if (mode === "FREE") {
+      if (freeFlipsRemaining <= 0) {
+        setMessage({ type: "error", text: "No free flips left today. Switch to Coins wager mode!" });
+        return;
+      }
+      if (AD_CONFIG.enabledForGames) {
+        setShowAdModal(true);
+        return;
+      }
+    } else if (availableCoins < wager) {
+      setMessage({ type: "error", text: "Insufficient coin balance for this wager." });
+      return;
     }
+    handleFlip();
   };
 
   const handleFlip = async (adPassToken?: string) => {
@@ -84,7 +112,8 @@ export function CoinFlipGame() {
       const faceOffset = data.outcome === "HEADS" ? 0 : 180;
       setRotation((prev) => prev - (prev % 360) + extraRotations + faceOffset);
 
-      setTimeout(() => {
+      if (flipTimeoutRef.current) clearTimeout(flipTimeoutRef.current);
+      flipTimeoutRef.current = setTimeout(() => {
         setIsFlipping(false);
         setResultOutcome(data.outcome);
         setAvailableCoins(data.newBalance);
@@ -95,12 +124,14 @@ export function CoinFlipGame() {
           text: data.message,
         });
 
-        // Dispatch global balance update
-        window.dispatchEvent(
-          new CustomEvent("balance-updated", {
-            detail: { coinsDelta: data.coinsDelta },
-          })
-        );
+        // Dispatch global balance update when coins actually changed
+        if (data.coinsDelta !== 0) {
+          window.dispatchEvent(
+            new CustomEvent("balance-updated", {
+              detail: { newCoins: data.newBalance, coinsDelta: data.coinsDelta },
+            })
+          );
+        }
       }, 1500);
     } catch {
       setMessage({ type: "error", text: "Connection error during coin flip." });
@@ -111,7 +142,7 @@ export function CoinFlipGame() {
   return (
     <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-6 shadow-xs flex flex-col items-center">
       {/* Header */}
-      <div className="w-full flex items-center justify-between mb-4">
+      <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#1769D2]">
             <Coins className="w-4 h-4" />
@@ -226,14 +257,16 @@ export function CoinFlipGame() {
       <div className="w-full max-w-xs flex flex-col gap-2">
         <button
           onClick={onFlipClick}
-          disabled={isFlipping}
-          className="w-full h-11 rounded-xl bg-[#1769D2] hover:bg-[#1557B0] disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-95 cursor-pointer"
+          disabled={isFlipping || (mode === "FREE" && freeFlipsRemaining <= 0)}
+          className="w-full h-11 rounded-xl bg-[#1769D2] hover:bg-[#1557B0] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-95 cursor-pointer"
         >
           {isFlipping ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Flipping Coin...</span>
             </>
+          ) : mode === "FREE" && freeFlipsRemaining <= 0 ? (
+            <span>Daily Free Flips Used (0/5)</span>
           ) : (
             <>
               <Sparkles className="w-4 h-4 text-amber-300" />

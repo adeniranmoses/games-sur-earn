@@ -6,7 +6,9 @@ import {
   parseAdNetworks,
   resetAdRotationForTest,
   resolveAdsterraDirectUrl,
+  triggerAdsterraDirectClick,
   triggerLiveAd,
+  triggerLiveAdDetailed,
   type AdNetworkConfig,
 } from "../ads-config";
 
@@ -209,10 +211,67 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
     expect(showMonetag).toHaveBeenCalledTimes(1);
     expect(openSpy).toHaveBeenCalledWith(
       "https://adsterra.example/direct",
-      "_blank",
-      "noopener,noreferrer"
+      "_blank"
     );
     expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects Adsterra reward and clears opener if user closes the tab early", async () => {
+    vi.useFakeTimers();
+    const closeSpy = vi.fn();
+    const tabMock: { closed: boolean; opener: unknown; close: () => void } = {
+      closed: false,
+      opener: { evil: true },
+      close: closeSpy,
+    };
+    const openSpy = vi.fn().mockReturnValue(tabMock);
+
+    vi.stubGlobal("window", { open: openSpy });
+
+    const config: AdNetworkConfig = {
+      network: "adsterra",
+      networks: ["adsterra"],
+      strategy: "fallback",
+      adsterraDirectUrl: "https://adsterra.example/direct",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    const pending = triggerLiveAd(config);
+    expect(tabMock.opener).toBeNull();
+
+    // User closes tab after 2 seconds (before 10s dwell requirement)
+    await vi.advanceTimersByTimeAsync(1500);
+    tabMock.closed = true;
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(await pending).toBe(false);
+    expect(closeSpy).not.toHaveBeenCalled();
+  });
+
+  it("handles AdSense H5 adViewed and adBreakDone no-fill without hanging", async () => {
+    const adBreakNoFill = vi.fn((opts) => {
+      opts.adBreakDone?.({ breakStatus: "frequencyCapped" });
+    });
+    vi.stubGlobal("window", { adBreak: adBreakNoFill });
+
+    const config: AdNetworkConfig = {
+      network: "adsense",
+      networks: ["adsense"],
+      strategy: "fallback",
+      adsenseClientId: "ca-pub-123",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    expect(await triggerLiveAd(config)).toBe(false);
+
+    const adBreakSuccess = vi.fn((opts) => {
+      opts.beforeReward?.(() => opts.adViewed?.());
+    });
+    vi.stubGlobal("window", { adBreak: adBreakSuccess });
+
+    expect(await triggerLiveAd(config)).toBe(true);
   });
 
   it("falls back from Adsterra to Monetag when Adsterra is popup-blocked", async () => {
@@ -263,5 +322,47 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
     expect(result).toBe(false);
     expect(showMonetag).toHaveBeenCalledTimes(1);
     expect(openSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports popupBlocked with Adsterra URL when browser blocks window.open", async () => {
+    const openSpy = vi.fn().mockReturnValue(null);
+    vi.stubGlobal("window", { open: openSpy });
+
+    const config: AdNetworkConfig = {
+      network: "adsterra",
+      networks: ["adsterra"],
+      strategy: "fallback",
+      adsterraDirectUrl: "https://adsterra.example/direct",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    const detailed = await triggerLiveAdDetailed(config);
+    expect(detailed).toEqual({
+      completed: false,
+      popupBlocked: true,
+      adsterraUrl: "https://adsterra.example/direct",
+    });
+  });
+
+  it("supports synchronous-click Adsterra trigger when user clicks to open sponsor tab", async () => {
+    vi.useFakeTimers();
+    const closeSpy = vi.fn();
+    const openSpy = vi.fn().mockReturnValue({ closed: false, close: closeSpy });
+    vi.stubGlobal("window", { open: openSpy });
+
+    const config: AdNetworkConfig = {
+      network: "adsterra",
+      networks: ["adsterra"],
+      adsterraDirectUrl: "https://adsterra.example/direct",
+      enabledForGames: true,
+      rewardCoinsPerAd: 50,
+    };
+
+    const pending = triggerAdsterraDirectClick(config, 5200);
+    expect(openSpy).toHaveBeenCalledWith("https://adsterra.example/direct", "_blank");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await pending).toEqual({ completed: true, popupBlocked: false });
+    expect(closeSpy).toHaveBeenCalledTimes(1);
   });
 });

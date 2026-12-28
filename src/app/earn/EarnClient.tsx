@@ -1,10 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { Coins, Loader2, ExternalLink, CheckCircle2 } from "lucide-react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import Image from "next/image";
+import { Coins, Loader2, ExternalLink, CheckCircle2, RefreshCw } from "lucide-react";
 import PartnerWalls from "@/components/gpt/PartnerWalls";
 import { ArcadeHub } from "@/components/games/ArcadeHub";
 import { Leaderboard } from "@/components/gpt/Leaderboard";
+
+interface OfferMilestone {
+  id: string;
+  name: string;
+  points: number;
+  payable: boolean;
+}
 
 interface Offer {
   id: string;
@@ -20,11 +28,57 @@ interface Offer {
   iconUrl: string | null;
   instructions: string | null;
   externalUrl: string | null;
+  confirmationTime?: string | null;
+  disclaimer?: string | null;
+  events?: OfferMilestone[];
+  isLive?: boolean;
+}
+
+function isSafeHttpUrl(url?: string | null): url is string {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function resolveOfferLaunchUrl(externalUrl?: string | null, userId?: string): string | null {
+  if (!isSafeHttpUrl(externalUrl)) return null;
+  if (!userId) return externalUrl;
+  const encodedUid = encodeURIComponent(userId);
+  return externalUrl
+    .replace(/\{userId\}/gi, encodedUid)
+    .replace(/\{uid\}/gi, encodedUid);
+}
+
+async function requestBitlabsOffers(signal?: AbortSignal): Promise<{
+  configured: boolean;
+  offers: Offer[];
+  error: string | null;
+}> {
+  const res = await fetch("/api/offerwall/bitlabs-offers", {
+    cache: "no-store",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error("Unable to load BitLabs offers.");
+  }
+  const data = await res.json();
+  const offers = Array.isArray(data.offers)
+    ? data.offers.map((o: Offer) => ({ ...o, isLive: true }))
+    : [];
+  return {
+    configured: data.configured !== false,
+    offers,
+    error: data.error ? String(data.error) : null,
+  };
 }
 
 export default function EarnClient({
   offers,
-  userId: _userId,
+  userId,
   isAdmin = false,
 }: {
   offers: Offer[];
@@ -36,12 +90,80 @@ export default function EarnClient({
   const [isSimulating, setIsSimulating] = useState(false);
   const [simulationMsg, setSimulationMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  const [bitlabsOffers, setBitlabsOffers] = useState<Offer[]>([]);
+  const [isLoadingBitlabs, setIsLoadingBitlabs] = useState<boolean>(true);
+  const [bitlabsError, setBitlabsError] = useState<string | null>(null);
+  const [bitlabsConfigured, setBitlabsConfigured] = useState<boolean>(true);
+  const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
+
+  const applyBitlabsResult = useCallback(
+    (result: { configured: boolean; offers: Offer[]; error: string | null }) => {
+      setBitlabsConfigured(result.configured);
+      setBitlabsOffers(result.offers);
+      setBitlabsError(result.error);
+    },
+    []
+  );
+
+  const fetchBitlabsOffers = useCallback(async () => {
+    setIsLoadingBitlabs(true);
+    setBitlabsError(null);
+    try {
+      const result = await requestBitlabsOffers();
+      applyBitlabsResult(result);
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
+      setBitlabsError(err?.message || "Unable to load BitLabs offers.");
+    } finally {
+      setIsLoadingBitlabs(false);
+    }
+  }, [applyBitlabsResult]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    (async () => {
+      try {
+        const result = await requestBitlabsOffers(controller.signal);
+        if (!active) return;
+        applyBitlabsResult(result);
+      } catch (err: any) {
+        if (!active || err?.name === "AbortError") return;
+        setBitlabsError(err?.message || "Unable to load BitLabs offers.");
+      } finally {
+        if (active) {
+          setIsLoadingBitlabs(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [applyBitlabsResult]);
+
+  const combinedOffers = useMemo(() => {
+    if (bitlabsOffers.length > 0) {
+      // Keep admin-configured DB offers with tracking links alongside live BitLabs offers;
+      // hide unlinked preview placeholders once live offers are available.
+      const linkedDbOffers = offers.filter((o) => isSafeHttpUrl(o.externalUrl));
+      return [...bitlabsOffers, ...linkedDbOffers];
+    }
+    return offers;
+  }, [bitlabsOffers, offers]);
+
   const categories = ["ALL", "GAME", "SURVEY", "APP", "VIDEO", "SIGNUP"];
 
   const filteredOffers =
     selectedCategory === "ALL"
-      ? offers
-      : offers.filter((o) => o.category === selectedCategory);
+      ? combinedOffers
+      : combinedOffers.filter((o) => o.category === selectedCategory);
+
+  const selectedLaunchUrl = selectedOffer
+    ? resolveOfferLaunchUrl(selectedOffer.externalUrl, userId)
+    : null;
 
   const handleSimulateCompletion = async () => {
     if (!selectedOffer) return;
@@ -106,14 +228,21 @@ export default function EarnClient({
               <Coins className="w-4 h-4 text-[#1769D2]" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#102A43] tracking-tight">Direct Tasks</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-[#102A43] tracking-tight">Direct Tasks</h2>
+                {bitlabsOffers.length > 0 && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    {bitlabsOffers.length} BitLabs Live
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-[#64748B]">
                 High-paying game milestones, surveys, and app downloads
               </p>
             </div>
           </div>
 
-          {/* Category Navigation Pills */}
+          {/* Category Navigation Pills + Refresh */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
             {categories.map((cat) => (
               <button
@@ -128,8 +257,61 @@ export default function EarnClient({
                 {cat === "ALL" ? "All Tasks" : cat}
               </button>
             ))}
+
+            <button
+              onClick={() => fetchBitlabsOffers()}
+              disabled={isLoadingBitlabs}
+              title="Refresh BitLabs offers"
+              aria-label="Refresh BitLabs offers"
+              className="p-1.5 rounded-full bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#102A43] hover:bg-gray-50 transition-all shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBitlabs ? "animate-spin text-[#1769D2]" : ""}`} />
+            </button>
           </div>
         </div>
+
+        {/* BitLabs Offers status banner (only when loading, error, or 0 live offers returned) */}
+        {isLoadingBitlabs && bitlabsOffers.length === 0 && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#64748B] flex items-center gap-2">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1769D2]" />
+            <span>Loading live BitLabs offers for your device and region…</span>
+          </div>
+        )}
+
+        {!isLoadingBitlabs && bitlabsError && isAdmin && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between gap-3">
+            <span>
+              <strong>BitLabs Offers (Admin):</strong> {bitlabsError}
+            </span>
+            <button
+              onClick={() => fetchBitlabsOffers()}
+              className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold text-[11px] hover:bg-amber-100 transition-colors shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {!isLoadingBitlabs && !bitlabsError && bitlabsConfigured && bitlabsOffers.length === 0 && isAdmin && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#EAF3FF]/60 border border-[#BFDBFE] text-xs text-[#102A43] flex items-center justify-between gap-3">
+            <span>
+              <strong>Admin:</strong> No live BitLabs offers matched your current IP/device yet. Make sure{" "}
+              <strong>Offers</strong> are enabled in your BitLabs Dashboard.
+            </span>
+            <button
+              onClick={() => fetchBitlabsOffers()}
+              className="px-2.5 py-1 rounded-lg bg-white border border-[#BFDBFE] text-[#1769D2] font-bold text-[11px] hover:bg-[#EAF3FF] transition-colors shrink-0 cursor-pointer"
+            >
+              Refresh
+            </button>
+          </div>
+        )}
+
+        {!isLoadingBitlabs && !isAdmin && bitlabsOffers.length === 0 && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#EAF3FF]/60 border border-[#BFDBFE] text-xs text-[#102A43]">
+            More live partner games are rolling out soon. Play the Arcade Games above to earn instant Coins &amp; Tickets!
+          </div>
+        )}
 
         {/* Offer Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -138,52 +320,79 @@ export default function EarnClient({
               No tasks currently available in this category. Check back shortly!
             </div>
           ) : (
-            filteredOffers.map((offer) => (
-              <div
-                key={offer.id}
-                className="group relative flex flex-col justify-between p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#1769D2]/40 hover:shadow-sm transition-all duration-200"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#EAF3FF] text-[#1769D2]">
-                      {offer.category}
-                    </span>
-                    <span className="text-[10px] text-[#64748B] font-medium">
-                      {offer.timeEstimate}
-                    </span>
-                  </div>
-
-                  <h3 className="text-sm font-bold text-[#102A43] group-hover:text-[#1769D2] transition-colors">
-                    {offer.title}
-                  </h3>
-
-                  <p className="text-xs text-[#64748B] mt-1 line-clamp-2 leading-relaxed">
-                    {offer.description}
-                  </p>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-[#E2E8F0] flex items-center justify-between">
+            filteredOffers.map((offer) => {
+              const showIcon = isSafeHttpUrl(offer.iconUrl) && !failedIcons[offer.id];
+              return (
+                <div
+                  key={offer.id}
+                  className="group relative flex flex-col justify-between p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#1769D2]/40 hover:shadow-sm transition-all duration-200"
+                >
                   <div>
-                    <span className="text-base font-bold text-[#102A43] tracking-tight">
-                      ${(offer.rewardCoins / 1000).toFixed(2)}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#1769D2] ml-1">
-                      +{offer.rewardCoins.toLocaleString()} Coins
-                    </span>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#EAF3FF] text-[#1769D2]">
+                          {offer.category}
+                        </span>
+                        {offer.isLive && (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            BitLabs
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-[#64748B] font-medium shrink-0">
+                        {offer.timeEstimate}
+                      </span>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      {showIcon && (
+                        <Image
+                          src={offer.iconUrl!}
+                          alt={offer.title}
+                          width={44}
+                          height={44}
+                          unoptimized
+                          onError={() =>
+                            setFailedIcons((prev) => ({ ...prev, [offer.id]: true }))
+                          }
+                          className="w-11 h-11 rounded-xl object-cover border border-[#E2E8F0] shrink-0 bg-[#F5F7FA]"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-[#102A43] group-hover:text-[#1769D2] transition-colors line-clamp-1">
+                          {offer.title}
+                        </h3>
+
+                        <p className="text-xs text-[#64748B] mt-1 line-clamp-2 leading-relaxed">
+                          {offer.description}
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
-                  <button
-                    onClick={() => {
-                      setSelectedOffer(offer);
-                      setSimulationMsg(null);
-                    }}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs transition-all shadow-xs active:scale-95 cursor-pointer"
-                  >
-                    Start Task
-                  </button>
+                  <div className="mt-4 pt-3 border-t border-[#E2E8F0] flex items-center justify-between">
+                    <div>
+                      <span className="text-base font-bold text-[#102A43] tracking-tight">
+                        ${(offer.rewardCoins / 1000).toFixed(2)}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#1769D2] ml-1">
+                        +{offer.rewardCoins.toLocaleString()} Coins
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        setSelectedOffer(offer);
+                        setSimulationMsg(null);
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs transition-all shadow-xs active:scale-95 cursor-pointer"
+                    >
+                      Start Task
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>
@@ -191,20 +400,42 @@ export default function EarnClient({
       {/* ── Task Details / Completion Modal ── */}
       {selectedOffer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="relative w-full max-w-md p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-2xl flex flex-col gap-4 text-[#102A43]">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-[#EAF3FF] text-[#1769D2]">
-                  {selectedOffer.category}
-                </span>
-                <h3 className="text-lg font-bold text-[#102A43] mt-1">{selectedOffer.title}</h3>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Est. time: {selectedOffer.timeEstimate} · Difficulty: {selectedOffer.difficulty}
-                </p>
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-2xl flex flex-col gap-4 text-[#102A43]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                {isSafeHttpUrl(selectedOffer.iconUrl) && !failedIcons[selectedOffer.id] && (
+                  <Image
+                    src={selectedOffer.iconUrl}
+                    alt={selectedOffer.title}
+                    width={48}
+                    height={48}
+                    unoptimized
+                    onError={() =>
+                      setFailedIcons((prev) => ({ ...prev, [selectedOffer.id]: true }))
+                    }
+                    className="w-12 h-12 rounded-2xl object-cover border border-[#E2E8F0] shrink-0 bg-[#F5F7FA]"
+                  />
+                )}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-[#EAF3FF] text-[#1769D2]">
+                      {selectedOffer.category}
+                    </span>
+                    {selectedOffer.isLive && (
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        BitLabs Live
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-bold text-[#102A43] mt-1">{selectedOffer.title}</h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Est. time: {selectedOffer.timeEstimate} · Difficulty: {selectedOffer.difficulty}
+                  </p>
+                </div>
               </div>
               <button
                 onClick={() => setSelectedOffer(null)}
-                className="w-7 h-7 rounded-lg hover:bg-gray-100 text-[#64748B] hover:text-[#102A43] transition-colors flex items-center justify-center cursor-pointer font-bold"
+                className="w-7 h-7 rounded-lg hover:bg-gray-100 text-[#64748B] hover:text-[#102A43] transition-colors flex items-center justify-center cursor-pointer font-bold shrink-0"
               >
                 ✕
               </button>
@@ -226,11 +457,37 @@ export default function EarnClient({
             {/* Instructions */}
             <div className="flex flex-col gap-1.5 text-xs text-[#64748B] leading-relaxed">
               <strong className="text-[#102A43]">Completion Instructions:</strong>
-              <p>
+              <p className="whitespace-pre-line">
                 {selectedOffer.instructions ||
                   "Install the application, open it, and reach the required level or complete the survey to earn your coins."}
               </p>
             </div>
+
+            {/* BitLabs Offer Milestones */}
+            {selectedOffer.events && selectedOffer.events.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <strong className="text-xs text-[#102A43]">Reward Milestones:</strong>
+                <div className="rounded-xl border border-[#E2E8F0] divide-y divide-[#E2E8F0] bg-[#F8FAFC]">
+                  {selectedOffer.events.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="text-[#102A43] font-medium">{ev.name}</span>
+                      <span className="font-bold text-[#1769D2] shrink-0">
+                        +{ev.points.toLocaleString()} Coins
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedOffer.disclaimer && (
+              <p className="text-[10px] text-[#64748B] leading-relaxed">
+                {selectedOffer.disclaimer}
+              </p>
+            )}
 
             {/* Simulation feedback message */}
             {simulationMsg && (
@@ -247,9 +504,9 @@ export default function EarnClient({
 
             {/* Action Buttons */}
             <div className="flex items-center gap-2 pt-2">
-              {selectedOffer.externalUrl ? (
+              {selectedLaunchUrl ? (
                 <a
-                  href={selectedOffer.externalUrl}
+                  href={selectedLaunchUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 py-2.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer text-center"
@@ -259,7 +516,7 @@ export default function EarnClient({
                 </a>
               ) : (
                 <div className="flex-1 text-[11px] text-[#64748B] italic text-center py-2">
-                  Follow instructions above to complete.
+                  Preview task only — no launch link configured yet. Try Survey Routers or Arcade Games above.
                 </div>
               )}
 

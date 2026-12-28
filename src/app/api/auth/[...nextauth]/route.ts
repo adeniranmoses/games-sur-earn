@@ -31,9 +31,15 @@ export const authOptions: NextAuthOptions = {
         }
 
         // Find the user in our database
-        const user = await prisma.user.findUnique({
-          where: { email: normalizedEmail },
-        });
+        let user;
+        try {
+          user = await prisma.user.findUnique({
+            where: { email: normalizedEmail },
+          });
+        } catch (dbErr: any) {
+          console.error("[AUTH] Database error during login:", dbErr?.code || dbErr?.message);
+          throw new Error("DB_CONNECTION_ERROR");
+        }
 
         if (!user) {
           if (process.env.NODE_ENV !== "production") {

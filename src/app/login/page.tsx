@@ -70,6 +70,10 @@ function LoginContent() {
         setError("Your account is temporarily suspended. Please contact support.");
         return;
       }
+      if (res.error.includes("DB_CONNECTION_ERROR")) {
+        setError("Cannot reach the database right now. Please check your internet connection or try again in a moment.");
+        return;
+      }
       setError("Invalid email or password. Please try again.");
     } else {
       const callbackUrl = searchParams?.get("callbackUrl") || "/";
@@ -82,7 +86,7 @@ function LoginContent() {
       {/* Logo & Header */}
       <div className="flex flex-col items-center gap-3 mb-8">
         <div className="w-12 h-12 rounded-2xl bg-[#1769D2] flex items-center justify-center font-bold text-xl text-white shadow-xs">
-          R
+          G
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-[#102A43]">Welcome Back</h1>
         <p className="text-[#64748B] text-sm text-center">Sign in to your GamesSurEarn account</p>

@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Silk from "@/components/Silk";
 import { Mail, KeyRound, Lock, CheckCircle2, ArrowRight, Eye, EyeOff, RefreshCw } from "lucide-react";
 
 type Step = "EMAIL" | "CODE" | "PASSWORD" | "SUCCESS";
@@ -156,328 +155,326 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <Silk>
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-6 selection:bg-indigo-500/30 font-sans">
-        <div className="w-full max-w-md p-8 rounded-3xl bg-zinc-900/80 border border-white/10 shadow-2xl backdrop-blur-xl flex flex-col gap-6">
+    <div className="min-h-screen bg-[#F5F7FA] text-[#102A43] flex flex-col items-center justify-center p-6 selection:bg-[#EAF3FF] selection:text-[#1769D2] font-sans">
+      <div className="w-full max-w-md p-8 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm flex flex-col gap-6">
 
-          {/* Step Progress Indicators */}
-          {step !== "SUCCESS" && (
-            <div className="flex items-center justify-between px-2 pt-1 pb-2 border-b border-white/5">
-              {[
-                { key: "EMAIL", label: "Email", num: "1" },
-                { key: "CODE", label: "Verify Code", num: "2" },
-                { key: "PASSWORD", label: "New Password", num: "3" },
-              ].map((s, idx) => {
-                const isActive = step === s.key;
-                const isPassed =
-                  (step === "CODE" && idx === 0) ||
-                  (step === "PASSWORD" && idx <= 1);
+        {/* Step Progress Indicators */}
+        {step !== "SUCCESS" && (
+          <div className="flex items-center justify-between px-2 pt-1 pb-3 border-b border-[#E2E8F0]">
+            {[
+              { key: "EMAIL", label: "Email", num: "1" },
+              { key: "CODE", label: "Verify Code", num: "2" },
+              { key: "PASSWORD", label: "New Password", num: "3" },
+            ].map((s, idx) => {
+              const isActive = step === s.key;
+              const isPassed =
+                (step === "CODE" && idx === 0) ||
+                (step === "PASSWORD" && idx <= 1);
 
-                return (
-                  <div key={s.key} className="flex items-center gap-2">
-                    <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black transition-all ${
-                        isActive
-                          ? "bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 ring-2 ring-indigo-500/30"
-                          : isPassed
-                          ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                          : "bg-white/5 text-zinc-500"
-                      }`}
-                    >
-                      {isPassed ? "✓" : s.num}
-                    </div>
-                    <span
-                      className={`text-xs font-bold ${
-                        isActive ? "text-white" : isPassed ? "text-zinc-300" : "text-zinc-500"
-                      }`}
-                    >
-                      {s.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Notifications */}
-          {errorMessage && (
-            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400 font-medium">
-              {errorMessage}
-            </div>
-          )}
-
-          {successNotice && step !== "SUCCESS" && (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
-              {successNotice}
-            </div>
-          )}
-
-          {/* ──────────────── STEP 1: ENTER EMAIL ──────────────── */}
-          {step === "EMAIL" && (
-            <form onSubmit={handleRequestCode} className="flex flex-col gap-5">
-              <div className="flex flex-col items-center text-center gap-2">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-xl font-bold shadow-lg shadow-indigo-500/20 text-white">
-                  <Mail className="w-6 h-6" />
-                </div>
-                <h1 className="text-2xl font-black text-white tracking-tight">Forgot Password?</h1>
-                <p className="text-xs text-zinc-400 max-w-xs">
-                  Enter your registered email address and we&apos;ll send you a 6-digit verification code.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-zinc-300">Account Email</label>
-                <input
-                  type="email"
-                  required
-                  autoFocus
-                  placeholder="name@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-zinc-950/80 border border-white/10 text-white text-sm placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 transition-colors"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
-              >
-                {isLoading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Sending Code...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Send Verification Code</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-
-              <div className="text-center pt-1">
-                <Link href="/login" className="text-xs text-zinc-400 hover:text-white transition-colors">
-                  Remembered your password? <span className="text-indigo-400 font-bold">Sign In</span>
-                </Link>
-              </div>
-            </form>
-          )}
-
-          {/* ──────────────── STEP 2: ENTER 6-DIGIT CODE ──────────────── */}
-          {step === "CODE" && (
-            <form onSubmit={handleVerifyCode} className="flex flex-col gap-5">
-              <div className="flex flex-col items-center text-center gap-2">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center text-xl font-bold shadow-lg shadow-amber-500/20 text-white">
-                  <KeyRound className="w-6 h-6" />
-                </div>
-                <h1 className="text-2xl font-black text-white tracking-tight">Enter 6-Digit Code</h1>
-                <p className="text-xs text-zinc-400 max-w-xs">
-                  Check your Gmail inbox for the verification code sent to:
-                </p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-xs font-bold text-zinc-200 bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">
-                    {email}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep("EMAIL");
-                      setErrorMessage("");
-                      setSuccessNotice("");
-                    }}
-                    className="text-[11px] text-indigo-400 hover:underline font-semibold"
+              return (
+                <div key={s.key} className="flex items-center gap-2">
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold transition-all ${
+                      isActive
+                        ? "bg-[#1769D2] text-white shadow-xs ring-2 ring-[#1769D2]/20"
+                        : isPassed
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-[#F5F7FA] text-[#94A3B8] border border-[#E2E8F0]"
+                    }`}
                   >
-                    Change
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5 items-center">
-                <label className="text-xs font-bold text-zinc-300 self-start">Verification Code</label>
-                
-                {devOtp && (
-                  <div className="w-full mb-1 p-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-between text-xs text-indigo-300">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-indigo-400 animate-ping" />
-                      Sandbox Code: <strong className="text-white font-mono tracking-wider text-sm">{devOtp}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setCode(devOtp)}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-[11px] transition-colors shadow-sm"
-                    >
-                      Fill Code
-                    </button>
+                    {isPassed ? "✓" : s.num}
                   </div>
-                )}
+                  <span
+                    className={`text-xs font-semibold ${
+                      isActive ? "text-[#102A43]" : isPassed ? "text-[#102A43]" : "text-[#94A3B8]"
+                    }`}
+                  >
+                    {s.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  maxLength={6}
-                  placeholder="••••••"
-                  value={code}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "").slice(0, 6);
-                    setCode(val);
-                  }}
-                  className="w-full text-center tracking-[12px] font-mono text-2xl font-black py-3 rounded-xl bg-zinc-950/80 border border-white/10 text-indigo-300 placeholder:text-zinc-700 focus:outline-none focus:border-indigo-500 transition-colors"
-                />
-                <span className="text-[11px] text-zinc-500 mt-1">
-                  Code expires in 15 minutes
-                </span>
+        {/* Notifications */}
+        {errorMessage && (
+          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+            {errorMessage}
+          </div>
+        )}
+
+        {successNotice && step !== "SUCCESS" && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+            {successNotice}
+          </div>
+        )}
+
+        {/* ──────────────── STEP 1: ENTER EMAIL ──────────────── */}
+        {step === "EMAIL" && (
+          <form onSubmit={handleRequestCode} className="flex flex-col gap-5">
+            <div className="flex flex-col items-center text-center gap-2">
+              <div className="w-12 h-12 rounded-2xl bg-[#1769D2] flex items-center justify-center text-xl font-bold shadow-xs text-white">
+                <Mail className="w-6 h-6" />
               </div>
+              <h1 className="text-2xl font-bold text-[#102A43] tracking-tight">Forgot Password?</h1>
+              <p className="text-xs text-[#64748B] max-w-xs">
+                Enter your registered email address and we&apos;ll send you a 6-digit verification code.
+              </p>
+            </div>
 
-              <button
-                type="submit"
-                disabled={isLoading || code.length !== 6}
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
-              >
-                {isLoading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Verifying Code...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Verify Code</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-[#102A43]">Account Email</label>
+              <input
+                type="email"
+                required
+                autoFocus
+                placeholder="name@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-[#102A43] text-sm placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1769D2] focus:ring-1 focus:ring-[#1769D2] transition-colors"
+              />
+            </div>
 
-              <div className="flex items-center justify-between pt-1 text-xs">
-                <button
-                  type="button"
-                  disabled={resendCooldown > 0 || isLoading}
-                  onClick={() => handleRequestCode()}
-                  className="text-zinc-400 hover:text-indigo-400 disabled:text-zinc-600 transition-colors font-medium"
-                >
-                  {resendCooldown > 0 ? (
-                    `Resend code in ${resendCooldown}s`
-                  ) : (
-                    "Didn't get code? Resend"
-                  )}
-                </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] disabled:opacity-50 text-white font-bold text-sm shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Sending Code...</span>
+                </>
+              ) : (
+                <>
+                  <span>Send Verification Code</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
 
+            <div className="text-center pt-1">
+              <Link href="/login" className="text-xs text-[#64748B] hover:text-[#102A43] transition-colors">
+                Remembered your password? <span className="text-[#1769D2] font-bold">Sign In</span>
+              </Link>
+            </div>
+          </form>
+        )}
+
+        {/* ──────────────── STEP 2: ENTER 6-DIGIT CODE ──────────────── */}
+        {step === "CODE" && (
+          <form onSubmit={handleVerifyCode} className="flex flex-col gap-5">
+            <div className="flex flex-col items-center text-center gap-2">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500 flex items-center justify-center text-xl font-bold shadow-xs text-white">
+                <KeyRound className="w-6 h-6" />
+              </div>
+              <h1 className="text-2xl font-bold text-[#102A43] tracking-tight">Enter 6-Digit Code</h1>
+              <p className="text-xs text-[#64748B] max-w-xs">
+                Check your inbox for the verification code sent to:
+              </p>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span className="text-xs font-semibold text-[#102A43] bg-[#F5F7FA] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                  {email}
+                </span>
                 <button
                   type="button"
                   onClick={() => {
                     setStep("EMAIL");
                     setErrorMessage("");
+                    setSuccessNotice("");
                   }}
-                  className="text-zinc-400 hover:text-white transition-colors"
+                  className="text-[11px] text-[#1769D2] hover:underline font-semibold cursor-pointer"
                 >
-                  ← Back
+                  Change
                 </button>
               </div>
-            </form>
-          )}
+            </div>
 
-          {/* ──────────────── STEP 3: NEW PASSWORD ──────────────── */}
-          {step === "PASSWORD" && (
-            <form onSubmit={handleResetPassword} className="flex flex-col gap-5">
-              <div className="flex flex-col items-center text-center gap-2">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-500 flex items-center justify-center text-xl font-bold shadow-lg shadow-emerald-500/20 text-white">
-                  <Lock className="w-6 h-6" />
-                </div>
-                <h1 className="text-2xl font-black text-white tracking-tight">Set New Password</h1>
-                <p className="text-xs text-zinc-400 max-w-xs">
-                  Create a strong new password for your account.
-                </p>
-              </div>
+            <div className="flex flex-col gap-1.5 items-center">
+              <label className="text-xs font-semibold text-[#102A43] self-start">Verification Code</label>
 
-              {/* Password */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-zinc-300">New Password</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    autoFocus
-                    placeholder="Minimum 8 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-4 py-3 pr-11 rounded-xl bg-zinc-950/80 border border-white/10 text-white text-sm placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
+              {devOtp && (
+                <div className="w-full mb-1 p-2.5 rounded-xl bg-[#EAF3FF] border border-[#BFDBFE] flex items-center justify-between text-xs text-[#102A43]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#1769D2] animate-ping" />
+                    Sandbox Code: <strong className="text-[#1769D2] font-mono tracking-wider text-sm">{devOtp}</strong>
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
+                    onClick={() => setCode(devOtp)}
+                    className="px-2.5 py-1 rounded-lg bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-[11px] transition-colors shadow-xs cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    Fill Code
                   </button>
                 </div>
-              </div>
+              )}
 
-              {/* Confirm Password */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-zinc-300">Confirm Password</label>
-                <div className="relative">
-                  <input
-                    type={showConfirmPassword ? "text" : "password"}
-                    required
-                    placeholder="Repeat new password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-4 py-3 pr-11 rounded-xl bg-zinc-950/80 border border-white/10 text-white text-sm placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
+              <input
+                type="text"
+                required
+                autoFocus
+                maxLength={6}
+                placeholder="••••••"
+                value={code}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, "").slice(0, 6);
+                  setCode(val);
+                }}
+                className="w-full text-center tracking-[12px] font-mono text-2xl font-black py-3 rounded-xl bg-[#F5F7FA] border border-[#E2E8F0] text-[#1769D2] placeholder:text-[#CBD5E1] focus:outline-none focus:border-[#1769D2] focus:bg-white transition-colors"
+              />
+              <span className="text-[11px] text-[#64748B] mt-1">
+                Code expires in 15 minutes
+              </span>
+            </div>
 
+            <button
+              type="submit"
+              disabled={isLoading || code.length !== 6}
+              className="w-full py-3.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] disabled:opacity-50 text-white font-bold text-sm shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Verifying Code...</span>
+                </>
+              ) : (
+                <>
+                  <span>Verify Code</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+
+            <div className="flex items-center justify-between pt-1 text-xs">
               <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2"
+                type="button"
+                disabled={resendCooldown > 0 || isLoading}
+                onClick={() => handleRequestCode()}
+                className="text-[#64748B] hover:text-[#1769D2] disabled:text-[#94A3B8] transition-colors font-medium cursor-pointer"
               >
-                {isLoading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Updating Password...</span>
-                  </>
+                {resendCooldown > 0 ? (
+                  `Resend code in ${resendCooldown}s`
                 ) : (
-                  <>
-                    <span>Save New Password</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
+                  "Didn't get code? Resend"
                 )}
               </button>
-            </form>
-          )}
 
-          {/* ──────────────── SUCCESS STATE ──────────────── */}
-          {step === "SUCCESS" && (
-            <div className="flex flex-col items-center text-center gap-4 py-4 animate-in fade-in zoom-in-95 duration-200">
-              <div className="w-16 h-16 rounded-3xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <h2 className="text-2xl font-black text-white">Password Updated!</h2>
-                <p className="text-xs text-zinc-300">
-                  Your password has been securely reset. Redirecting you to login...
-                </p>
-              </div>
-
-              <Link
-                href="/login"
-                className="mt-2 w-full py-3.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-xs shadow-lg shadow-indigo-500/25 transition-all text-center"
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("EMAIL");
+                  setErrorMessage("");
+                }}
+                className="text-[#64748B] hover:text-[#102A43] transition-colors cursor-pointer"
               >
-                Sign In Now →
-              </Link>
+                ← Back
+              </button>
             </div>
-          )}
+          </form>
+        )}
 
-        </div>
+        {/* ──────────────── STEP 3: NEW PASSWORD ──────────────── */}
+        {step === "PASSWORD" && (
+          <form onSubmit={handleResetPassword} className="flex flex-col gap-5">
+            <div className="flex flex-col items-center text-center gap-2">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center text-xl font-bold shadow-xs text-white">
+                <Lock className="w-6 h-6" />
+              </div>
+              <h1 className="text-2xl font-bold text-[#102A43] tracking-tight">Set New Password</h1>
+              <p className="text-xs text-[#64748B] max-w-xs">
+                Create a strong new password for your account.
+              </p>
+            </div>
+
+            {/* Password */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-[#102A43]">New Password</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoFocus
+                  placeholder="Minimum 8 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-4 py-3 pr-11 rounded-xl bg-white border border-[#E2E8F0] text-[#102A43] text-sm placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1769D2] focus:ring-1 focus:ring-[#1769D2] transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#102A43] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Confirm Password */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-[#102A43]">Confirm Password</label>
+              <div className="relative">
+                <input
+                  type={showConfirmPassword ? "text" : "password"}
+                  required
+                  placeholder="Repeat new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-4 py-3 pr-11 rounded-xl bg-white border border-[#E2E8F0] text-[#102A43] text-sm placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1769D2] focus:ring-1 focus:ring-[#1769D2] transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#102A43] cursor-pointer"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Updating Password...</span>
+                </>
+              ) : (
+                <>
+                  <span>Save New Password</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+        )}
+
+        {/* ──────────────── SUCCESS STATE ──────────────── */}
+        {step === "SUCCESS" && (
+          <div className="flex flex-col items-center text-center gap-4 py-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h2 className="text-2xl font-bold text-[#102A43]">Password Updated!</h2>
+              <p className="text-xs text-[#64748B]">
+                Your password has been securely reset. Redirecting you to login...
+              </p>
+            </div>
+
+            <Link
+              href="/login"
+              className="mt-2 w-full py-3.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs shadow-xs transition-all text-center"
+            >
+              Sign In Now →
+            </Link>
+          </div>
+        )}
+
       </div>
-    </Silk>
+    </div>
   );
 }

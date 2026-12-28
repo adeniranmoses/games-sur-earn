@@ -148,7 +148,9 @@ export function Leaderboard() {
             Top Earners Leaderboard
           </h2>
           <p className="text-xs text-[#64748B] mt-0.5">
-            Top 10 daily earners share a bonus prize pool of 1,000 Coins ($1.00 USD).
+            Top 10 daily earners share a bonus prize pool of{" "}
+            {(data?.totalPrizePoolCoins ?? 1025).toLocaleString()} Coins ($
+            {((data?.totalPrizePoolCoins ?? 1025) / 1000).toFixed(3).replace(/0$/, "")} USD).
           </p>
         </div>
 

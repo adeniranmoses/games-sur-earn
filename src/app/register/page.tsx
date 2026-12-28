@@ -1,9 +1,15 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Gift } from "lucide-react";
+import { Loader2, Gift, Search, Check } from "lucide-react";
+import {
+  COUNTRIES,
+  getCountryFlag,
+  searchCountries,
+  type CountryOption,
+} from "@/lib/countries";
 
 // Eye icons for show/hide password
 function EyeIcon() {
@@ -36,14 +42,42 @@ function RegisterForm() {
     email: "",
     password: "",
     confirmPassword: "",
-    country: "NG",
+    country: "",
     referralCode: initialRef,
   });
+
+  const [countryQuery, setCountryQuery] = useState("");
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [countryHighlightIdx, setCountryHighlightIdx] = useState(0);
+  const countryContainerRef = useRef<HTMLDivElement>(null);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  const filteredCountries = searchCountries(countryQuery, 10);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        countryContainerRef.current &&
+        !countryContainerRef.current.contains(event.target as Node)
+      ) {
+        setCountryOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  const selectCountry = (option: CountryOption) => {
+    setFormData((prev) => ({ ...prev, country: option.code }));
+    setCountryQuery(option.name);
+    setCountryOpen(false);
+    setCountryHighlightIdx(0);
+    setError("");
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -61,6 +95,31 @@ function RegisterForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (!formData.country) {
+      const exactMatch = COUNTRIES.find(
+        (c) =>
+          c.name.toLowerCase() === countryQuery.trim().toLowerCase() ||
+          c.code.toLowerCase() === countryQuery.trim().toLowerCase()
+      );
+      if (exactMatch) {
+        setFormData((prev) => ({ ...prev, country: exactMatch.code }));
+        setCountryQuery(exactMatch.name);
+      } else {
+        setError("Please select a valid country from the list.");
+        setCountryOpen(true);
+        return;
+      }
+    }
+
+    const resolvedCountry =
+      formData.country ||
+      COUNTRIES.find(
+        (c) =>
+          c.name.toLowerCase() === countryQuery.trim().toLowerCase() ||
+          c.code.toLowerCase() === countryQuery.trim().toLowerCase()
+      )?.code ||
+      "";
 
     if (formData.password !== formData.confirmPassword) {
       setError("Passwords do not match.");
@@ -86,7 +145,7 @@ function RegisterForm() {
           name: formData.name.trim(),
           email: formData.email.trim(),
           password: formData.password,
-          country: formData.country,
+          country: resolvedCountry,
           referralCode: formData.referralCode?.trim() || undefined,
         }),
       });
@@ -122,7 +181,7 @@ function RegisterForm() {
         {/* Logo & Header */}
         <div className="flex flex-col items-center gap-3 mb-8">
           <div className="w-12 h-12 rounded-2xl bg-[#1769D2] flex items-center justify-center font-bold text-xl text-white shadow-xs">
-            R
+            G
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-[#102A43]">Create Account</h1>
           <p className="text-[#64748B] text-sm text-center">
@@ -169,22 +228,120 @@ function RegisterForm() {
             />
           </div>
 
-          {/* Country */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-semibold text-[#102A43]">Country</label>
-            <select
-              name="country"
-              value={formData.country}
-              onChange={handleChange}
-              className="px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] focus:border-[#1769D2] focus:ring-1 focus:ring-[#1769D2] text-[#102A43] outline-none transition-all cursor-pointer"
-            >
-              <option value="NG">🇳🇬 Nigeria</option>
-              <option value="GH">🇬🇭 Ghana</option>
-              <option value="KE">🇰🇪 Kenya</option>
-              <option value="ZA">🇿🇦 South Africa</option>
-              <option value="US">🇺🇸 United States</option>
-              <option value="GB">🇬🇧 United Kingdom</option>
-            </select>
+          {/* Country (Global Searchable Typeahead) */}
+          <div className="flex flex-col gap-1.5" ref={countryContainerRef}>
+            <div className="flex items-center justify-between">
+              <label htmlFor="country-search" className="text-sm font-semibold text-[#102A43]">
+                Country
+              </label>
+              {formData.country && (
+                <span className="text-[11px] font-semibold text-[#1769D2]">
+                  {getCountryFlag(formData.country)} {formData.country}
+                </span>
+              )}
+            </div>
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="country-search"
+                type="text"
+                value={countryQuery}
+                onFocus={() => setCountryOpen(true)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setCountryQuery(value);
+                  setCountryOpen(true);
+                  setCountryHighlightIdx(0);
+                  setError("");
+                  const exact = COUNTRIES.find(
+                    (c) =>
+                      c.name.toLowerCase() === value.trim().toLowerCase() ||
+                      c.code.toLowerCase() === value.trim().toLowerCase()
+                  );
+                  setFormData((prev) => ({
+                    ...prev,
+                    country: exact ? exact.code : "",
+                  }));
+                }}
+                onKeyDown={(e) => {
+                  if (!countryOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                    setCountryOpen(true);
+                    return;
+                  }
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setCountryHighlightIdx((prev) =>
+                      filteredCountries.length === 0 ? 0 : (prev + 1) % filteredCountries.length
+                    );
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setCountryHighlightIdx((prev) =>
+                      filteredCountries.length === 0
+                        ? 0
+                        : (prev - 1 + filteredCountries.length) % filteredCountries.length
+                    );
+                  } else if (e.key === "Enter" && countryOpen && filteredCountries[countryHighlightIdx]) {
+                    e.preventDefault();
+                    selectCountry(filteredCountries[countryHighlightIdx]);
+                  } else if (e.key === "Escape") {
+                    setCountryOpen(false);
+                  }
+                }}
+                placeholder="Type your country (e.g. Nigeria, Canada, India...)"
+                autoComplete="country-name"
+                role="combobox"
+                aria-expanded={countryOpen}
+                aria-controls="country-listbox"
+                aria-autocomplete="list"
+                className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#E2E8F0] focus:border-[#1769D2] focus:ring-1 focus:ring-[#1769D2] text-[#102A43] outline-none transition-all placeholder:text-[#94A3B8]"
+                required
+              />
+
+              {countryOpen && (
+                <ul
+                  id="country-listbox"
+                  role="listbox"
+                  className="absolute z-20 left-0 right-0 mt-1.5 max-h-56 overflow-y-auto rounded-xl bg-white border border-[#E2E8F0] shadow-lg py-1"
+                >
+                  {filteredCountries.length === 0 ? (
+                    <li className="px-4 py-2.5 text-sm text-[#64748B]">
+                      No matching country found.
+                    </li>
+                  ) : (
+                    filteredCountries.map((option, idx) => {
+                      const isSelected = formData.country === option.code;
+                      const isHighlighted = idx === countryHighlightIdx;
+                      return (
+                        <li
+                          key={option.code}
+                          role="option"
+                          aria-selected={isSelected}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            selectCountry(option);
+                          }}
+                          onMouseEnter={() => setCountryHighlightIdx(idx)}
+                          className={`px-4 py-2.5 text-sm flex items-center justify-between cursor-pointer transition-colors ${
+                            isHighlighted
+                              ? "bg-[#EAF3FF] text-[#1769D2]"
+                              : "text-[#102A43] hover:bg-[#F5F7FA]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <span>{getCountryFlag(option.code)}</span>
+                            <span className="font-medium">{option.name}</span>
+                            <span className="text-xs text-[#64748B] font-mono">
+                              {option.code}
+                            </span>
+                          </span>
+                          {isSelected && <Check className="w-4 h-4 text-[#1769D2]" />}
+                        </li>
+                      );
+                    })
+                  )}
+                </ul>
+              )}
+            </div>
           </div>
 
           {/* Password */}

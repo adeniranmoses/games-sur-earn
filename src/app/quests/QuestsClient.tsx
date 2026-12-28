@@ -122,6 +122,20 @@ export default function QuestsClient({
     setMessage(null);
 
     try {
+      const targetQuest = quests.find((q) => q.id === questId);
+      if (
+        targetQuest?.category === "SYSTEM" &&
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "default"
+      ) {
+        try {
+          await Notification.requestPermission();
+        } catch {
+          // Ignore browser permission errors
+        }
+      }
+
       const res = await fetch("/api/quests/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -176,7 +190,7 @@ export default function QuestsClient({
   // Find daily streak quest if present
   const streakQuest = quests.find((q) => q.isRecurring);
 
-  const categories = ["ALL", "DAILY", "SOCIAL", "ENGAGEMENT"];
+  const categories = ["ALL", "DAILY", "SOCIAL", "ENGAGEMENT", "SYSTEM"];
   const filteredQuests =
     activeFilter === "ALL"
       ? quests.filter((q) => !q.isRecurring)

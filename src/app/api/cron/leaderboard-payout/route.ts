@@ -165,6 +165,9 @@ async function handleLeaderboardPayout(req: NextRequest) {
           },
         });
       }
+    }, {
+      maxWait: 15000,
+      timeout: 30000,
     });
 
     return NextResponse.json({

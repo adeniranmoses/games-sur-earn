@@ -104,6 +104,7 @@ export interface AdNetworkConfig {
   adsterraKey?: string;
   adsterraDirectUrl?: string;
   enabledForGames: boolean;
+  allowSampleFallback?: boolean;
   rewardCoinsPerAd: number;
 }
 
@@ -118,6 +119,7 @@ export const AD_CONFIG: AdNetworkConfig = {
   adsterraKey: process.env.NEXT_PUBLIC_ADSTERRA_KEY || "",
   adsterraDirectUrl: process.env.NEXT_PUBLIC_ADSTERRA_DIRECT_URL || "",
   enabledForGames: process.env.NEXT_PUBLIC_GATE_GAMES_WITH_ADS !== "false",
+  allowSampleFallback: process.env.NEXT_PUBLIC_ALLOW_SAMPLE_FALLBACK === "true",
   rewardCoinsPerAd: 50,
 };
 
@@ -131,6 +133,7 @@ declare global {
       beforeReward?: (showAdFn: () => void) => void;
       adViewed?: () => void;
       adDismissed?: () => void;
+      adBreakDone?: (placementInfo: { breakStatus?: string }) => void;
     }) => void;
     adConfig?: (options: any) => void;
     [key: `show_${string}`]: (() => Promise<void>) | undefined;
@@ -157,33 +160,109 @@ export function resolveAdsterraDirectUrl(
   return `https://www.profitablecpmrate.com/${encodeURIComponent(key)}`;
 }
 
-async function triggerSingleLiveAd(
+export interface LiveAdAttemptResult {
+  completed: boolean;
+  popupBlocked: boolean;
+  adsterraUrl?: string;
+}
+
+const ADSTERRA_MIN_DWELL_MS = 10_000;
+
+function openAdsterraTabAndWait(
+  adUrl: string
+): Promise<{ completed: boolean; popupBlocked: boolean }> {
+  return new Promise((resolve) => {
+    // Omit "noopener,noreferrer" from windowFeatures because HTML spec mandates
+    // returning null when noopener is passed, which would always look popup-blocked.
+    const tab = window.open(adUrl, "_blank");
+    if (!tab) {
+      resolve({ completed: false, popupBlocked: true });
+      return;
+    }
+
+    try {
+      tab.opener = null;
+    } catch {
+      // Ignore if browser disallows clearing opener
+    }
+
+    const POLL_INTERVAL_MS = 500;
+    let settled = false;
+
+    const cleanup = (
+      pollId: ReturnType<typeof setInterval>,
+      timeoutId: ReturnType<typeof setTimeout>
+    ) => {
+      clearInterval(pollId);
+      clearTimeout(timeoutId);
+    };
+
+    const pollId = setInterval(() => {
+      if (settled) return;
+      try {
+        if (tab.closed) {
+          settled = true;
+          cleanup(pollId, timeoutId);
+          resolve({ completed: false, popupBlocked: false });
+        }
+      } catch {
+        // Ignore cross-origin checks if restricted
+      }
+    }, POLL_INTERVAL_MS);
+
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      clearInterval(pollId);
+
+      let closedEarly = false;
+      try {
+        closedEarly = Boolean(tab.closed);
+        if (!closedEarly) tab.close();
+      } catch {
+        // Silently ignore cross-origin tab-close restrictions
+      }
+      resolve({ completed: !closedEarly, popupBlocked: false });
+    }, ADSTERRA_MIN_DWELL_MS);
+  });
+}
+
+async function triggerSingleLiveAdWithResult(
   network: LiveAdNetwork,
   config: AdNetworkConfig
-): Promise<boolean> {
+): Promise<LiveAdAttemptResult> {
   // 1. Monetag Rewarded Interstitial
   if (network === "monetag") {
-    if (!config.monetagZoneId) return false;
+    if (!config.monetagZoneId) return { completed: false, popupBlocked: false };
     const zoneFnName = `show_${config.monetagZoneId}` as `show_${string}`;
     const zoneFn = window[zoneFnName];
-    if (typeof zoneFn !== "function") return false;
+    if (typeof zoneFn !== "function") return { completed: false, popupBlocked: false };
 
     try {
       await zoneFn();
-      return true;
+      return { completed: true, popupBlocked: false };
     } catch (err) {
       console.warn(
         "[Monetag SDK] Live interstitial dismissed or unfulfilled, checking fallback:",
         err
       );
-      return false;
+      return { completed: false, popupBlocked: false };
     }
   }
 
   // 2. Google AdSense H5 Games Ads
   if (network === "adsense") {
-    if (typeof window.adBreak !== "function") return false;
-    return new Promise<boolean>((resolve) => {
+    if (typeof window.adBreak !== "function") {
+      return { completed: false, popupBlocked: false };
+    }
+    const completed = await new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (result: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+
       try {
         window.adBreak?.({
           type: "reward",
@@ -192,17 +271,22 @@ async function triggerSingleLiveAd(
             showAdFn();
           },
           adViewed: () => {
-            resolve(true);
+            finish(true);
           },
           adDismissed: () => {
-            resolve(false);
+            finish(false);
+          },
+          adBreakDone: () => {
+            // Fires even when AdSense has no fill / frequency caps and skips beforeReward
+            finish(false);
           },
         });
       } catch (err) {
         console.warn("[AdSense H5 SDK] adBreak call failed, checking fallback:", err);
-        resolve(false);
+        finish(false);
       }
     });
+    return { completed, popupBlocked: false };
   }
 
   // 3. Adsterra Direct Link (Rewarded tab-open pattern)
@@ -211,29 +295,56 @@ async function triggerSingleLiveAd(
       config.adsterraDirectUrl,
       config.adsterraKey
     );
-    if (!adUrl) return false;
+    if (!adUrl) return { completed: false, popupBlocked: false };
 
-    return new Promise<boolean>((resolve) => {
-      const tab = window.open(adUrl, "_blank", "noopener,noreferrer");
-      if (!tab) {
-        // Popup blocked — fall back to next network or built-in video ad player
-        resolve(false);
-        return;
-      }
-
-      const ADSTERRA_MIN_DWELL_MS = 10_000;
-      setTimeout(() => {
-        try {
-          if (!tab.closed) tab.close();
-        } catch {
-          // Silently ignore cross-origin tab-close restrictions
-        }
-        resolve(true);
-      }, ADSTERRA_MIN_DWELL_MS);
-    });
+    const tabResult = await openAdsterraTabAndWait(adUrl);
+    return {
+      completed: tabResult.completed,
+      popupBlocked: tabResult.popupBlocked,
+      adsterraUrl: tabResult.popupBlocked ? adUrl : undefined,
+    };
   }
 
-  return false;
+  return { completed: false, popupBlocked: false };
+}
+
+/**
+ * Triggers configured live ad network(s) and reports whether an Adsterra popup
+ * was blocked by the browser so callers can offer a direct click-to-open action.
+ */
+export async function triggerLiveAdDetailed(
+  config: AdNetworkConfig = AD_CONFIG
+): Promise<LiveAdAttemptResult> {
+  if (typeof window === "undefined") {
+    return { completed: false, popupBlocked: false };
+  }
+
+  const networks = parseAdNetworks(config.network);
+  if (networks.length === 0) {
+    return { completed: false, popupBlocked: false };
+  }
+
+  const strategy = config.strategy ?? "rotate";
+  const ordered =
+    strategy === "rotate" && networks.length > 1
+      ? getOrderedNetworks(networks, "rotate", nextRotationIndex())
+      : networks;
+
+  let popupBlocked = false;
+  let adsterraUrl: string | undefined;
+
+  for (const network of ordered) {
+    const res = await triggerSingleLiveAdWithResult(network, config);
+    if (res.completed) {
+      return { completed: true, popupBlocked: false };
+    }
+    if (res.popupBlocked) {
+      popupBlocked = true;
+      adsterraUrl = res.adsterraUrl;
+    }
+  }
+
+  return { completed: false, popupBlocked, adsterraUrl };
 }
 
 /**
@@ -242,37 +353,63 @@ async function triggerSingleLiveAd(
  * with automatic fallback to the other network(s) if the primary fails or has no fill.
  */
 export async function triggerLiveAd(config: AdNetworkConfig = AD_CONFIG): Promise<boolean> {
-  if (typeof window === "undefined") return false;
-
-  const networks = parseAdNetworks(config.network);
-  if (networks.length === 0) return false;
-
-  const strategy = config.strategy ?? "rotate";
-  const ordered =
-    strategy === "rotate" && networks.length > 1
-      ? getOrderedNetworks(networks, "rotate", nextRotationIndex())
-      : networks;
-
-  for (const network of ordered) {
-    const fulfilled = await triggerSingleLiveAd(network, config);
-    if (fulfilled) return true;
-  }
-
-  return false;
+  const res = await triggerLiveAdDetailed(config);
+  return res.completed;
 }
 
 /**
  * Triggers a live ad and guarantees at least `minMs` elapsed if it succeeds,
  * matching the server's minimum watch window for live ad claims.
  */
-export async function triggerLiveAdWithMinWait(minMs = 5200): Promise<boolean> {
+export async function triggerLiveAdWithMinWaitResult(
+  minMs = 5200,
+  config: AdNetworkConfig = AD_CONFIG
+): Promise<LiveAdAttemptResult> {
   const startedAt = Date.now();
-  const completed = await triggerLiveAd();
-  if (!completed) return false;
+  const result = await triggerLiveAdDetailed(config);
+  if (!result.completed) return result;
 
   const elapsedMs = Date.now() - startedAt;
   if (elapsedMs < minMs) {
     await new Promise((resolve) => setTimeout(resolve, minMs - elapsedMs));
   }
-  return true;
+  return result;
+}
+
+export async function triggerLiveAdWithMinWait(minMs = 5200): Promise<boolean> {
+  const result = await triggerLiveAdWithMinWaitResult(minMs);
+  return result.completed;
+}
+
+/**
+ * Synchronous-activation Adsterra trigger for click handlers when an earlier
+ * async attempt was popup-blocked. Must be invoked directly inside `onClick`.
+ */
+export async function triggerAdsterraDirectClick(
+  config: AdNetworkConfig = AD_CONFIG,
+  minMs = 5200
+): Promise<LiveAdAttemptResult> {
+  if (typeof window === "undefined") {
+    return { completed: false, popupBlocked: false };
+  }
+  const adUrl = resolveAdsterraDirectUrl(config.adsterraDirectUrl, config.adsterraKey);
+  if (!adUrl) {
+    return { completed: false, popupBlocked: false };
+  }
+
+  const startedAt = Date.now();
+  const tabResult = await openAdsterraTabAndWait(adUrl);
+  if (!tabResult.completed) {
+    return {
+      completed: false,
+      popupBlocked: tabResult.popupBlocked,
+      adsterraUrl: tabResult.popupBlocked ? adUrl : undefined,
+    };
+  }
+
+  const elapsedMs = Date.now() - startedAt;
+  if (elapsedMs < minMs) {
+    await new Promise((resolve) => setTimeout(resolve, minMs - elapsedMs));
+  }
+  return { completed: true, popupBlocked: false };
 }

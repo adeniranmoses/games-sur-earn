@@ -32,7 +32,12 @@ export async function GET(req: NextRequest) {
 
     const event = verification.event!;
 
-    // ── 2. SCREENOUT — acknowledge without crediting ──────────────────────
+    // ── 2. SCREENOUT / PENDING — acknowledge without crediting ───────────
+    if (event.isPending) {
+      console.log(`[BitLabs] PENDING offer event for userId=${event.userId} tx=${event.externalTxId}`);
+      return NextResponse.json({ message: "Pending offer event acknowledged" }, { status: 200 });
+    }
+
     if (event.coinsToAdd === 0) {
       console.log(`[BitLabs] SCREENOUT for userId=${event.userId} tx=${event.externalTxId}`);
       return NextResponse.json({ message: "Screenout acknowledged" }, { status: 200 });
@@ -66,7 +71,7 @@ export async function GET(req: NextRequest) {
       provider: event.provider,
       externalTxId: event.externalTxId,
       description: event.offerTitle ?? "BitLabs reward",
-      type: "SURVEY_REWARD",
+      type: event.isOffer ? "OFFER_REWARD" : "SURVEY_REWARD",
     });
 
     if (result.alreadyProcessed) {

@@ -43,22 +43,41 @@ export async function POST(req: NextRequest) {
       const coinsSpent = redemption.coinsSpent;
 
       if (action === "APPROVE") {
-        // Step 1: Decrement reserved coins from wallet
-        const updatedWallet = await tx.wallet.update({
-          where: { id: wallet.id },
-          data: {
-            reservedCoins: { decrement: coinsSpent },
+        // Step 1: Atomically claim redemption to prevent concurrent double-approval
+        const claimed = await tx.redemptionRequest.updateMany({
+          where: {
+            id: redemptionId,
+            status: { in: ["PENDING", "PROCESSING"] },
           },
-        });
-
-        // Step 2: Mark redemption request as COMPLETED
-        const updatedRedemption = await tx.redemptionRequest.update({
-          where: { id: redemptionId },
           data: {
             status: "COMPLETED",
             adminNotes: adminNotes || "Fulfilled by administrator",
             providerTxId: providerTxId || null,
           },
+        });
+        if (claimed.count === 0) {
+          throw new Error(`Cannot process redemption with current status: ${redemption.status}`);
+        }
+
+        const updatedRedemption = await tx.redemptionRequest.findUniqueOrThrow({
+          where: { id: redemptionId },
+        });
+
+        // Step 2: Atomically decrement reserved coins from wallet
+        const walletDebited = await tx.wallet.updateMany({
+          where: {
+            id: wallet.id,
+            reservedCoins: { gte: coinsSpent },
+          },
+          data: {
+            reservedCoins: { decrement: coinsSpent },
+          },
+        });
+        if (walletDebited.count === 0) {
+          throw new Error("Insufficient reserved coins to fulfill this redemption.");
+        }
+        const updatedWallet = await tx.wallet.findUniqueOrThrow({
+          where: { id: wallet.id },
         });
 
         // Step 3: Record fulfillment ledger row
@@ -115,22 +134,41 @@ export async function POST(req: NextRequest) {
         };
       } else {
         // action === "REJECT" (Refunds coins back to user)
-        // Step 1: Refund coins (decrement reserved, increment available)
-        const updatedWallet = await tx.wallet.update({
-          where: { id: wallet.id },
+        // Step 1: Atomically claim redemption to prevent concurrent double-refund
+        const claimed = await tx.redemptionRequest.updateMany({
+          where: {
+            id: redemptionId,
+            status: { in: ["PENDING", "PROCESSING"] },
+          },
+          data: {
+            status: "REFUNDED",
+            adminNotes: adminNotes || "Rejected by administrator. Coins refunded.",
+          },
+        });
+        if (claimed.count === 0) {
+          throw new Error(`Cannot process redemption with current status: ${redemption.status}`);
+        }
+
+        const updatedRedemption = await tx.redemptionRequest.findUniqueOrThrow({
+          where: { id: redemptionId },
+        });
+
+        // Step 2: Atomically refund coins (decrement reserved, increment available)
+        const walletRefunded = await tx.wallet.updateMany({
+          where: {
+            id: wallet.id,
+            reservedCoins: { gte: coinsSpent },
+          },
           data: {
             reservedCoins: { decrement: coinsSpent },
             availableCoins: { increment: coinsSpent },
           },
         });
-
-        // Step 2: Mark redemption request as REFUNDED
-        const updatedRedemption = await tx.redemptionRequest.update({
-          where: { id: redemptionId },
-          data: {
-            status: "REFUNDED",
-            adminNotes: adminNotes || "Rejected by administrator. Coins refunded.",
-          },
+        if (walletRefunded.count === 0) {
+          throw new Error("Insufficient reserved coins to refund this redemption.");
+        }
+        const updatedWallet = await tx.wallet.findUniqueOrThrow({
+          where: { id: wallet.id },
         });
 
         // Step 3: Record refund ledger row
@@ -182,6 +220,9 @@ export async function POST(req: NextRequest) {
           coinsSpent,
         };
       }
+    }, {
+      maxWait: 15000,
+      timeout: 30000,
     });
 
     // Send transactional email notification (non-blocking if SMTP/Resend fails)

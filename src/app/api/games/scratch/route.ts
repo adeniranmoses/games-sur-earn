@@ -230,7 +230,7 @@ export async function POST(req: NextRequest) {
             remainingScratches: remaining,
           };
         },
-        { timeout: 15000 }
+        { maxWait: 15000, timeout: 30000 }
       );
 
       return NextResponse.json({

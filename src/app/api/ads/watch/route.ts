@@ -109,6 +109,35 @@ function getMinRequiredWatchMs(durationSec: number, isLiveAd: boolean): number {
     : Math.max(0, (durationSec - 2) * 1000);
 }
 
+async function checkTierUnlock(
+  db: Pick<typeof prisma, "dailyAdWatch">,
+  userId: string,
+  tier: AdTier,
+  todayStart: Date
+): Promise<{ unlocked: true } | { unlocked: false; reason: string }> {
+  if (tier === "STANDARD") return { unlocked: true };
+
+  const requiredPrevTier: AdTier = tier === "GOLD" ? "STANDARD" : "GOLD";
+  const prevCount = await db.dailyAdWatch.count({
+    where: {
+      userId,
+      tier: requiredPrevTier,
+      watchedAt: { gte: todayStart },
+    },
+  });
+
+  if (prevCount < 1) {
+    const label = requiredPrevTier === "STANDARD" ? "Standard" : "Gold";
+    const target = tier === "GOLD" ? "Gold" : "Premium";
+    return {
+      unlocked: false,
+      reason: `Watch at least 1 ${label} video first to unlock ${target}.`,
+    };
+  }
+
+  return { unlocked: true };
+}
+
 // ─── GET: Return today's watch counts per tier ────────────────────────────────
 export async function GET() {
   try {
@@ -188,6 +217,11 @@ export async function POST(req: NextRequest) {
 
       const adTier = tier as AdTier;
       const todayStart = startOfTodayUTC();
+
+      const unlockCheck = await checkTierUnlock(prisma, userId, adTier, todayStart);
+      if (!unlockCheck.unlocked) {
+        return NextResponse.json({ message: unlockCheck.reason }, { status: 403 });
+      }
 
       // Check remaining daily watches before issuing start token
       const watchedCount = await prisma.dailyAdWatch.count({
@@ -297,8 +331,13 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ message: "Wallet not found." }, { status: 404 });
       }
 
-      // Atomic: check daily cap + credit coins in one transaction
+      // Atomic: check tier unlock + daily cap + credit coins in one transaction
       const result = await prisma.$transaction(async (tx) => {
+        const txUnlock = await checkTierUnlock(tx, userId, adTier, todayStart);
+        if (!txUnlock.unlocked) {
+          throw new Error(txUnlock.reason);
+        }
+
         const watchedCount = await tx.dailyAdWatch.count({
           where: {
             userId,
@@ -458,6 +497,9 @@ export async function POST(req: NextRequest) {
     }
     if (error.message?.includes("Daily limit reached")) {
       return NextResponse.json({ message: error.message }, { status: 429 });
+    }
+    if (error.message?.includes("Watch at least 1")) {
+      return NextResponse.json({ message: error.message }, { status: 403 });
     }
     return NextResponse.json({ message: error.message || "Failed to process ad watch." }, { status: 500 });
   }

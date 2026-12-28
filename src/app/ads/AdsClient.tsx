@@ -9,8 +9,14 @@ import {
   Volume2,
   VolumeX,
   AlertTriangle,
+  ExternalLink,
 } from "lucide-react";
-import { AD_CONFIG, hasLiveAdNetwork, triggerLiveAdWithMinWait } from "@/lib/ads-config";
+import {
+  AD_CONFIG,
+  hasLiveAdNetwork,
+  triggerAdsterraDirectClick,
+  triggerLiveAdWithMinWaitResult,
+} from "@/lib/ads-config";
 
 interface AdTierInfo {
   tier: "STANDARD" | "GOLD" | "PREMIUM";
@@ -68,6 +74,8 @@ export default function AdsClient({
   const [isMuted, setIsMuted] = useState(true);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [isLiveWatching, setIsLiveWatching] = useState(false);
+  const [popupBlockedPrompt, setPopupBlockedPrompt] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -128,6 +136,7 @@ export default function AdsClient({
   const startAd = async () => {
     if (isPlaying || isStarting || isRecording || isCurrentLocked || currentTierInfo.remaining === 0) return;
     setIsStarting(true);
+    setPopupBlockedPrompt(false);
     setMessage(null);
 
     try {
@@ -152,10 +161,23 @@ export default function AdsClient({
 
       // If configured for real ad networks, attempt live SDK display first
       if (hasLiveAdNetwork(AD_CONFIG.network)) {
-        const liveWatched = await triggerLiveAdWithMinWait();
-        if (liveWatched) {
-          setIsStarting(false);
+        setIsStarting(false);
+        setIsLiveWatching(true);
+        const liveResult = await triggerLiveAdWithMinWaitResult();
+        setIsLiveWatching(false);
+        if (liveResult.completed) {
           await handleClaimReward(token, true);
+          return;
+        }
+        if (liveResult.popupBlocked) {
+          setPopupBlockedPrompt(true);
+          return;
+        }
+        if (!AD_CONFIG.allowSampleFallback) {
+          setMessage({
+            type: "error",
+            text: "Sponsor ad could not be completed. Please disable ad blockers, allow popups for this site, and keep any opened sponsor tab open for 10 seconds.",
+          });
           return;
         }
       }
@@ -199,6 +221,35 @@ export default function AdsClient({
       setMessage({ type: "error", text: "Network error connecting to ad server. Please try again." });
     } finally {
       setIsStarting(false);
+      setIsLiveWatching(false);
+    }
+  };
+
+  const handleManualAdsterraClick = async () => {
+    const token = activeSessionToken.current;
+    if (!token || isLiveWatching || isRecording) return;
+    setPopupBlockedPrompt(false);
+    setIsLiveWatching(true);
+    setMessage(null);
+
+    try {
+      const result = await triggerAdsterraDirectClick();
+      setIsLiveWatching(false);
+      if (result.completed) {
+        await handleClaimReward(token, true);
+        return;
+      }
+      if (result.popupBlocked) {
+        setPopupBlockedPrompt(true);
+        return;
+      }
+      setMessage({
+        type: "error",
+        text: "Please keep the opened sponsor tab open for at least 10 seconds to claim your reward.",
+      });
+    } catch {
+      setIsLiveWatching(false);
+      setMessage({ type: "error", text: "Unable to open sponsor ad. Please allow popups and try again." });
     }
   };
 
@@ -294,6 +345,7 @@ export default function AdsClient({
               onClick={() => {
                 if (!isPlaying) {
                   setActiveTier(tierKey);
+                  setPopupBlockedPrompt(false);
                   setMessage(null);
                 }
               }}
@@ -442,12 +494,47 @@ export default function AdsClient({
             </div>
           )}
 
+          {/* Live Sponsor Network Active Overlay */}
+          {isLiveWatching && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-4 bg-black/80 backdrop-blur-xs z-30">
+              <Loader2 className="w-9 h-9 text-emerald-400 animate-spin mb-2" />
+              <p className="font-bold text-sm text-white">Sponsor Ad Active...</p>
+              <p className="text-[11px] text-zinc-300 mt-1 max-w-xs text-center">
+                Complete the sponsor ad, or keep the opened sponsor tab open for 10 seconds to claim +{currentTierInfo.coinsPerAd} Coins.
+              </p>
+            </div>
+          )}
+
+          {/* Popup Blocked Click-to-Open Overlay */}
+          {popupBlockedPrompt && !isLiveWatching && !isRecording && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-4 bg-black/85 backdrop-blur-xs z-30">
+              <p className="font-bold text-sm text-white">Open Sponsor Tab to Earn</p>
+              <p className="text-[11px] text-zinc-300 mt-1 max-w-xs text-center">
+                Your browser blocked the automatic sponsor tab. Click below and keep it open for 10 seconds to claim +{currentTierInfo.coinsPerAd} Coins.
+              </p>
+              <button
+                type="button"
+                onClick={handleManualAdsterraClick}
+                className="mt-3 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <span>Open Sponsor Ad (10s)</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Idle Start Overlay */}
-          {!isPlaying && !isRecording && (
+          {!isPlaying && !isRecording && !isLiveWatching && !popupBlockedPrompt && (
             <div className="absolute inset-0 flex flex-col items-center justify-center p-4 bg-black/50 z-20">
-              <div className="w-14 h-14 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md flex items-center justify-center border border-white/30 shadow-lg mb-2 cursor-pointer transition active:scale-95">
+              <button
+                type="button"
+                onClick={startAd}
+                disabled={isStarting || isCurrentLocked || currentTierInfo.remaining === 0}
+                aria-label={`Watch ${cfg.label} ad`}
+                className="w-14 h-14 rounded-full bg-white/20 hover:bg-white/30 disabled:opacity-50 disabled:cursor-not-allowed backdrop-blur-md flex items-center justify-center border border-white/30 shadow-lg mb-2 cursor-pointer transition active:scale-95"
+              >
                 <Play className="w-6 h-6 text-white ml-1 fill-white" />
-              </div>
+              </button>
               <p className="font-bold text-sm text-white drop-shadow-md">
                 Ready to stream {cfg.label} ad ({cfg.duration}s)
               </p>
@@ -484,7 +571,7 @@ export default function AdsClient({
 
           <button
             onClick={startAd}
-            disabled={isPlaying || isStarting || isRecording || isCurrentLocked || currentTierInfo.remaining === 0}
+            disabled={isPlaying || isStarting || isLiveWatching || isRecording || isCurrentLocked || currentTierInfo.remaining === 0}
             className={`w-full sm:w-auto px-6 h-11 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition active:scale-95 shadow-sm ${
               isCurrentLocked || currentTierInfo.remaining === 0
                 ? "bg-[#F1F5F9] text-[#94A3B8] border border-[#E2E8F0] cursor-not-allowed"
@@ -495,6 +582,11 @@ export default function AdsClient({
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>Connecting Ad Server...</span>
+              </>
+            ) : isLiveWatching ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-white/80" />
+                <span>Sponsor Ad Active...</span>
               </>
             ) : isPlaying ? (
               <>

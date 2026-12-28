@@ -52,7 +52,7 @@ export default async function QuestsPage() {
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 pt-5 pb-24 flex flex-col gap-5">
+      <main className="flex-1 max-w-xl md:max-w-3xl lg:max-w-5xl w-full mx-auto px-3 sm:px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] flex flex-col gap-5">
         <div className="pb-3 border-b border-[#E2E8F0]">
           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EAF3FF] text-[#1769D2]">
             Daily Streaks &amp; Challenges

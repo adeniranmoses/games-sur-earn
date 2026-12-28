@@ -123,26 +123,48 @@ export async function verifyAndConsumeGamePassTokenPersistent(
   }
 
   const nonceKey = `gamepass:${check.nonce}`;
-  const existing = await prisma.auditLog.findFirst({
-    where: {
-      userId: expectedUserId,
-      action: "GAME_PASS_CONSUMED",
-      details: nonceKey,
-    },
-    select: { id: true },
-  });
+  try {
+    const claimed = await prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.auditLog.findFirst({
+          where: {
+            userId: expectedUserId,
+            action: "GAME_PASS_CONSUMED",
+            details: nonceKey,
+          },
+          select: { id: true },
+        });
 
-  if (existing) {
-    return { valid: false, reason: "This ad pass has already been used." };
+        if (existing) {
+          return false;
+        }
+
+        await tx.auditLog.create({
+          data: {
+            userId: expectedUserId,
+            action: "GAME_PASS_CONSUMED",
+            details: nonceKey,
+          },
+        });
+
+        return true;
+      },
+      {
+        isolationLevel: "Serializable",
+        maxWait: 15000,
+        timeout: 30000,
+      }
+    );
+
+    if (!claimed) {
+      return { valid: false, reason: "This ad pass has already been used." };
+    }
+
+    return { valid: true };
+  } catch (err: any) {
+    if (err?.code === "P2034") {
+      return { valid: false, reason: "This ad pass has already been used." };
+    }
+    throw err;
   }
-
-  await prisma.auditLog.create({
-    data: {
-      userId: expectedUserId,
-      action: "GAME_PASS_CONSUMED",
-      details: nonceKey,
-    },
-  });
-
-  return { valid: true };
 }

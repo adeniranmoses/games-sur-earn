@@ -157,12 +157,13 @@ export async function GET(req: NextRequest) {
     }
 
     const { dailyResetAt, dailyMsRemaining } = getResetTimestamps();
+    const totalPrizePoolCoins = LEADERBOARD_PRIZES.reduce((sum, p) => sum + p.bonusCoins, 0);
 
     return NextResponse.json({
       period,
       resetAt: dailyResetAt,
       resetInMs: dailyMsRemaining,
-      totalPrizePoolCoins: 1000,
+      totalPrizePoolCoins,
       leaderboard,
       currentUserStanding,
     });

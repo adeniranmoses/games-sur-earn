@@ -23,15 +23,22 @@ async function verifyEmailToken(token: string): Promise<{ status: number; body: 
     };
   }
 
+  if (verificationRecord.user.emailVerified) {
+    return {
+      status: 200,
+      body: {
+        message: "Your email is already verified! You can sign in to your account.",
+        email: verificationRecord.user.email,
+        alreadyVerified: true,
+      },
+    };
+  }
+
   await prisma.$transaction(async (tx) => {
     // Atomically flip emailVerified from false -> true so concurrent requests cannot double-credit bonuses
     const claimed = await tx.user.updateMany({
       where: { id: verificationRecord.userId, emailVerified: false },
       data: { emailVerified: true },
-    });
-
-    await tx.emailVerificationToken.deleteMany({
-      where: { userId: verificationRecord.userId },
     });
 
     if (claimed.count === 0) {

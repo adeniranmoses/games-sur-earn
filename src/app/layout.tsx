@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import AuthProvider from "@/components/AuthProvider";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { getSiteUrl } from "@/lib/site-url";
 
 // Inter is widely cached by Next.js and has excellent fallbacks.
@@ -16,6 +17,12 @@ const siteUrl = getSiteUrl();
 const siteTitle = "GamesSurEarn – Play Games, Watch Ads & Earn Rewards";
 const siteDescription =
   "Earn rewards by playing arcade games, watching short video ads, completing partner surveys, and winning community raffles. Redeem for Gift Cards & Crypto.";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -45,9 +52,16 @@ export const metadata: Metadata = {
     title: siteTitle,
     description: siteDescription,
   },
-  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
-    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
-    : undefined,
+  verification:
+    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ||
+    process.env.NEXT_PUBLIC_MONETAG_VERIFICATION
+      ? {
+          google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || undefined,
+          other: process.env.NEXT_PUBLIC_MONETAG_VERIFICATION
+            ? { monetag: process.env.NEXT_PUBLIC_MONETAG_VERIFICATION }
+            : undefined,
+        }
+      : undefined,
   icons: {
     icon: "/icon.svg",
     apple: "/icon.svg",
@@ -72,12 +86,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     },
   ];
 
+  const adsenseClientId = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
+  const isAdsenseTestMode =
+    process.env.NEXT_PUBLIC_ADSENSE_TEST_MODE === "true" ||
+    (process.env.NEXT_PUBLIC_ADSENSE_TEST_MODE !== "false" &&
+      process.env.NODE_ENV !== "production");
+  const adsterraScriptUrl = process.env.NEXT_PUBLIC_ADSTERRA_SCRIPT_URL?.trim();
+
   return (
     <html
       lang="en"
       className={`${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#F5F7FA] text-[#102A43] antialiased">
+      <body
+        className="min-h-full flex flex-col bg-[#F5F7FA] text-[#102A43] antialiased overflow-x-hidden"
+        suppressHydrationWarning
+      >
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
@@ -95,30 +119,36 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         )}
 
         {/* Google AdSense for Games / H5 Ads SDK */}
-        {process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID && (
-          <Script
-            async
-            data-ad-client={process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID}
-            data-ad-frequency-hint="30s"
-            data-ad-break-test="on"
-            src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"
-            strategy="afterInteractive"
-          />
+        {adsenseClientId && (
+          <>
+            <Script
+              async
+              data-ad-client={adsenseClientId}
+              data-ad-frequency-hint="30s"
+              data-ad-break-test={isAdsenseTestMode ? "on" : undefined}
+              src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(adsenseClientId)}`}
+              crossOrigin="anonymous"
+              strategy="afterInteractive"
+            />
+            <Script id="adsense-h5-init" strategy="afterInteractive">
+              {`window.adsbygoogle = window.adsbygoogle || [];
+window.adBreak = window.adBreak || function(o) { window.adsbygoogle.push(o); };
+window.adConfig = window.adConfig || function(o) { window.adsbygoogle.push(o); };
+window.adConfig({ preloadAdBreaks: "on", sound: "on" });`}
+            </Script>
+          </>
         )}
 
-        {/* Adsterra Social Bar / Native Script Tag */}
-        {(process.env.NEXT_PUBLIC_ADSTERRA_SCRIPT_URL ||
-          process.env.NEXT_PUBLIC_ADSTERRA_KEY) && (
+        {/* Adsterra Social Bar / Native Script Tag (only when explicit script URL is provided) */}
+        {adsterraScriptUrl && (
           <Script
-            src={
-              process.env.NEXT_PUBLIC_ADSTERRA_SCRIPT_URL ||
-              `https://pl${process.env.NEXT_PUBLIC_ADSTERRA_KEY}.profitablecpmrate.com/script.js`
-            }
+            src={adsterraScriptUrl}
             strategy="lazyOnload"
           />
         )}
 
         <AuthProvider>
+          <OfflineBanner />
           {children}
         </AuthProvider>
       </body>

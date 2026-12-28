@@ -44,6 +44,31 @@ const FALLBACK_VISUAL = {
   badgeColor: "bg-indigo-400 text-zinc-950",
 };
 
+const CRYPTO_KEYWORDS = [
+  "crypto",
+  "tether",
+  "usdt",
+  "usdc",
+  "litecoin",
+  "ltc",
+  "bitcoin",
+  "btc",
+  "ethereum",
+  "eth",
+  "solana",
+  "sol",
+  "tron",
+  "trx",
+  "doge",
+  "ton",
+  "bnb",
+];
+
+function isCryptoProduct(product: Pick<Product, "brand" | "title">): boolean {
+  const haystack = `${product.brand} ${product.title}`.toLowerCase();
+  return CRYPTO_KEYWORDS.some((kw) => haystack.includes(kw));
+}
+
 interface Product {
   id: string;
   title: string;
@@ -116,10 +141,7 @@ export default function WithdrawClient({
     setMessage(null);
 
     try {
-      const payoutMethod =
-        selectedProduct.brand === "Crypto" || selectedProduct.brand === "Tether"
-          ? "CRYPTO"
-          : "GIFT_CARD";
+      const payoutMethod = isCryptoProduct(selectedProduct) ? "CRYPTO" : "GIFT_CARD";
 
       const res = await fetch("/api/redemptions", {
         method: "POST",
@@ -365,19 +387,15 @@ export default function WithdrawClient({
             <form onSubmit={handleRedeem} className="flex flex-col gap-3.5">
               <div>
                 <label className="text-xs font-semibold text-[#102A43] block mb-1">
-                  {selectedProduct.brand === "Crypto" || selectedProduct.brand === "Tether"
+                  {isCryptoProduct(selectedProduct)
                     ? "Your Wallet Address"
                     : "Recipient Email Address"}
                 </label>
                 <input
-                  type={
-                    selectedProduct.brand === "Crypto" || selectedProduct.brand === "Tether"
-                      ? "text"
-                      : "email"
-                  }
+                  type={isCryptoProduct(selectedProduct) ? "text" : "email"}
                   required
                   placeholder={
-                    selectedProduct.brand === "Crypto" || selectedProduct.brand === "Tether"
+                    isCryptoProduct(selectedProduct)
                       ? "e.g. 0x... or LTC address"
                       : "e.g. your-email@example.com"
                   }

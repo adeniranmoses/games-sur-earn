@@ -181,7 +181,7 @@ export default function LandingPage() {
             </div>
             <div className="flex flex-col">
               <span className="text-lg font-black tracking-tight text-white flex items-center gap-1.5">
-                RewardPlatform
+                GamesSurEarn
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 uppercase font-bold">
                   Global
                 </span>
@@ -301,7 +301,7 @@ export default function LandingPage() {
         <section id="how-it-works" className="py-20 px-6 max-w-7xl mx-auto w-full">
           <div className="text-center max-w-2xl mx-auto mb-16 flex flex-col gap-3">
             <span className="text-xs font-black uppercase tracking-widest text-indigo-400">Simple 3-Step Process</span>
-            <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-white">How RewardPlatform Works</h2>
+            <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-white">How GamesSurEarn Works</h2>
             <p className="text-sm text-zinc-400">Start earning within 2 minutes of registration. No complicated requirements.</p>
           </div>
 
@@ -532,7 +532,7 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-zinc-400">
           <div className="flex items-center gap-3">
             <Coins className="w-5 h-5 text-indigo-400" />
-            <span className="font-bold text-white">RewardPlatform</span>
+            <span className="font-bold text-white">GamesSurEarn</span>
             <span className="text-zinc-600">|</span>
             <span>Global Rewards &amp; GPT Infrastructure</span>
           </div>
@@ -545,7 +545,7 @@ export default function LandingPage() {
           </div>
 
           <div className="text-[11px] text-zinc-500">
-            &copy; {new Date().getFullYear()} RewardPlatform. All rights reserved.
+            &copy; {new Date().getFullYear()} GamesSurEarn. All rights reserved.
           </div>
         </div>
       </footer>

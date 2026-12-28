@@ -22,11 +22,13 @@ export function ScratchCardGame() {
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [isClaiming, setIsClaiming] = useState<boolean>(false);
   const [claimed, setClaimed] = useState<boolean>(false);
+  const [claimFailed, setClaimFailed] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showAdModal, setShowAdModal] = useState<boolean>(false);
 
   const isDrawing = useRef(false);
+  const claimingRef = useRef(false);
 
   // Initialize canvas with sparkling golden foil
   const initCanvas = useCallback(() => {
@@ -69,6 +71,13 @@ export function ScratchCardGame() {
     ctx.fillText("Rub foil to reveal your prize", width / 2, height / 2 + 12);
   }, []);
 
+  // Initialize foil canvas deterministically whenever a new card mounts
+  useEffect(() => {
+    if (prize && !claimed) {
+      initCanvas();
+    }
+  }, [prize, claimed, initCanvas]);
+
   // Fetch remaining count on mount
   useEffect(() => {
     fetch("/api/games/scratch")
@@ -93,11 +102,13 @@ export function ScratchCardGame() {
   // Request new scratch card from server
   const startNewCard = async (adPassToken?: string) => {
     if (isGenerating || remainingScratches <= 0) return;
+    claimingRef.current = false;
     setIsGenerating(true);
     setPrize(null);
     setSessionToken(null);
     setScratchedPercent(0);
     setClaimed(false);
+    setClaimFailed(false);
     setStatusMessage(null);
     setErrorMsg(null);
 
@@ -117,9 +128,6 @@ export function ScratchCardGame() {
       setPrize(data.prize);
       setSessionToken(data.sessionToken);
       setRemainingScratches(data.remainingScratches);
-
-      // Re-init canvas after state updates
-      setTimeout(() => initCanvas(), 50);
     } catch {
       setErrorMsg("Network error. Could not connect to scratch game.");
     } finally {
@@ -169,13 +177,25 @@ export function ScratchCardGame() {
     const pct = Math.min(100, Math.round((transparent / total) * 100));
     setScratchedPercent(pct);
 
-    if (pct >= 50 && !claimed && !isClaiming && sessionToken) {
+    if (
+      pct >= 50 &&
+      !claimed &&
+      !isClaiming &&
+      !claimingRef.current &&
+      !claimFailed &&
+      sessionToken
+    ) {
       handleClaim(sessionToken, pct);
     }
   };
 
   const handleClaim = async (token: string, pct: number) => {
+    if (claimingRef.current) return;
+    claimingRef.current = true;
     setIsClaiming(true);
+    setClaimFailed(false);
+    setErrorMsg(null);
+    let succeeded = false;
     try {
       const res = await fetch("/api/games/scratch", {
         method: "POST",
@@ -189,11 +209,14 @@ export function ScratchCardGame() {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
+        setClaimFailed(true);
         setErrorMsg(data.message || "Failed to claim reward.");
         return;
       }
 
+      succeeded = true;
       setClaimed(true);
+      setClaimFailed(false);
       setStatusMessage(data.message);
       setRemainingScratches(data.remainingScratches);
 
@@ -212,8 +235,12 @@ export function ScratchCardGame() {
         );
       }
     } catch {
+      setClaimFailed(true);
       setErrorMsg("Error claiming reward.");
     } finally {
+      if (!succeeded) {
+        claimingRef.current = false;
+      }
       setIsClaiming(false);
     }
   };
@@ -221,7 +248,7 @@ export function ScratchCardGame() {
   return (
     <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-6 shadow-xs flex flex-col items-center">
       {/* Header */}
-      <div className="w-full flex items-center justify-between mb-4">
+      <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
             <Gift className="w-4 h-4" />
@@ -263,7 +290,7 @@ export function ScratchCardGame() {
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 z-0">
             <Trophy className="w-10 h-10 text-amber-100 mb-2 opacity-80" />
             <p className="font-bold text-sm text-white drop-shadow-sm">
-              Press &quot;Get New Card&quot; to Scratch
+              Press &quot;Get New Scratch Card&quot; to Scratch
             </p>
             <p className="text-[11px] text-amber-100/90 mt-0.5">
               Win up to 125 Coins or 25 Raffle Tickets
@@ -294,15 +321,16 @@ export function ScratchCardGame() {
               isDrawing.current = false;
             }}
             onTouchStart={(e) => {
-              isDrawing.current = true;
               const touch = e.touches[0];
+              if (!touch) return;
+              isDrawing.current = true;
               scratch(touch.clientX, touch.clientY);
             }}
             onTouchMove={(e) => {
-              if (isDrawing.current) {
-                const touch = e.touches[0];
-                scratch(touch.clientX, touch.clientY);
-              }
+              if (!isDrawing.current) return;
+              const touch = e.touches[0];
+              if (!touch) return;
+              scratch(touch.clientX, touch.clientY);
             }}
             onTouchEnd={() => {
               isDrawing.current = false;
@@ -345,6 +373,36 @@ export function ScratchCardGame() {
               </>
             )}
           </button>
+        )}
+
+        {prize && !claimed && claimFailed && sessionToken && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleClaim(sessionToken, Math.max(50, scratchedPercent))}
+              disabled={isClaiming}
+              className="flex-1 h-10 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+            >
+              {isClaiming ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Retrying...</span>
+                </>
+              ) : (
+                <span>Retry Claim</span>
+              )}
+            </button>
+            {remainingScratches > 0 && (
+              <button
+                type="button"
+                onClick={onNewCardClick}
+                disabled={isGenerating || isClaiming}
+                className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#102A43] font-bold text-xs transition cursor-pointer"
+              >
+                New Card
+              </button>
+            )}
+          </div>
         )}
 
         {prize && !claimed && (

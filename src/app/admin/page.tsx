@@ -27,24 +27,24 @@ export default async function AdminPage() {
 
   if (currentUser?.role !== "ADMIN") {
     return (
-      <div className="min-h-screen bg-[#0A0C10] text-white flex items-center justify-center p-6">
-        <div className="max-w-md w-full p-8 rounded-3xl bg-zinc-900/60 border border-rose-500/30 text-center flex flex-col items-center gap-4 shadow-2xl">
-          <div className="w-14 h-14 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center text-2xl font-black">
+      <div className="min-h-screen bg-[#F5F7FA] text-[#102A43] flex items-center justify-center p-6">
+        <div className="max-w-md w-full p-8 rounded-3xl bg-white border border-[#E2E8F0] text-center flex flex-col items-center gap-4 shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center text-2xl font-black">
             ✕
           </div>
-          <h1 className="text-2xl font-black tracking-tight">Access Restricted</h1>
-          <p className="text-zinc-400 text-xs leading-relaxed">
-            Your account (<strong className="text-zinc-200">{currentUser?.email}</strong>) does not hold administrative clearance.
+          <h1 className="text-2xl font-bold tracking-tight text-[#102A43]">Access Restricted</h1>
+          <p className="text-[#64748B] text-xs leading-relaxed">
+            Your account (<strong className="text-[#102A43]">{currentUser?.email}</strong>) does not hold administrative clearance.
           </p>
-          <div className="p-3 rounded-2xl bg-white/5 border border-white/5 text-[11px] text-zinc-400 w-full text-left">
+          <div className="p-3 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-[11px] text-[#64748B] w-full text-left">
             💡 If you are the system owner, grant admin status locally using:
-            <code className="block mt-1 font-mono text-amber-300">
+            <code className="block mt-1 font-mono text-[#1769D2] font-semibold">
               node scripts/make-admin.js {currentUser?.email}
             </code>
           </div>
           <Link
             href="/"
-            className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors"
+            className="w-full py-2.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs transition-colors"
           >
             Return to Dashboard
           </Link>

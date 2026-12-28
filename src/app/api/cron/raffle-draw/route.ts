@@ -122,6 +122,9 @@ async function handleRaffleDraw(req: NextRequest) {
           }),
         },
       });
+    }, {
+      maxWait: 15000,
+      timeout: 30000,
     });
 
     return NextResponse.json({
