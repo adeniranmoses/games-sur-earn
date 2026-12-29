@@ -7,7 +7,6 @@ import Link from "next/link";
 import AdminClient from "./AdminClient";
 
 export const metadata: Metadata = {
-  title: "Admin",
   robots: { index: false, follow: false },
 };
 

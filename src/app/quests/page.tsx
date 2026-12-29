@@ -8,7 +8,6 @@ import { BottomNav } from "@/components/v2/BottomNav";
 import QuestsClient from "./QuestsClient";
 
 export const metadata: Metadata = {
-  title: "Daily Quests",
   robots: { index: false, follow: false },
 };
 

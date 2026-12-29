@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy",
   description: "Learn how GamesSurEarn collects, safeguards, and handles your personal data.",
   alternates: {
     canonical: "/privacy",

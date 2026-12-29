@@ -14,7 +14,7 @@ const inter = Inter({
 });
 
 const siteUrl = getSiteUrl();
-const siteTitle = "GamesSurEarn – Play Games, Watch Ads & Earn Rewards";
+const siteTitle = "GamesSurEarn";
 const siteDescription =
   "Earn rewards by playing arcade games, watching short video ads, completing partner surveys, and winning community raffles. Redeem for Gift Cards & Crypto.";
 
@@ -26,10 +26,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: {
-    default: siteTitle,
-    template: "%s | GamesSurEarn",
-  },
+  title: siteTitle,
   description: siteDescription,
   alternates: {
     canonical: "/",

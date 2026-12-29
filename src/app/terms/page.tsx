@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowLeft, Scale } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Terms of Service",
   description: "Terms and conditions for earning and redeeming rewards on GamesSurEarn.",
   alternates: {
     canonical: "/terms",

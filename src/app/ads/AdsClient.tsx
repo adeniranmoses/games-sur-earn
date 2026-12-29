@@ -430,9 +430,9 @@ export default function AdsClient({
           </div>
         </div>
 
-        {/* Video Player Canvas */}
-        <div className="relative w-full aspect-[16/9] sm:aspect-[21/9] rounded-xl bg-black flex flex-col items-center justify-center text-center text-white overflow-hidden shadow-inner border border-white/10 select-none">
-          {/* Real HTML5 Video element */}
+        {/* Video / Live Sponsor Ad Arena */}
+        <div className="relative w-full aspect-[16/9] sm:aspect-[21/9] rounded-xl bg-linear-to-br from-[#0F172A] via-[#1E293B] to-[#0B2545] flex flex-col items-center justify-center text-center text-white overflow-hidden shadow-inner border border-slate-700/60 select-none">
+          {/* Real HTML5 Video element (only visible when sample/fallback video is playing) */}
           <video
             ref={videoRef}
             src={cfg.videoSrc}
@@ -440,7 +440,7 @@ export default function AdsClient({
             playsInline
             preload="auto"
             className={`w-full h-full object-cover transition-opacity duration-300 ${
-              isPlaying ? "opacity-100" : "opacity-30"
+              isPlaying ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
           />
 
@@ -525,21 +525,35 @@ export default function AdsClient({
 
           {/* Idle Start Overlay */}
           {!isPlaying && !isRecording && !isLiveWatching && !popupBlockedPrompt && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-4 bg-black/50 z-20">
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-4 bg-linear-to-b from-slate-900/40 to-slate-950/75 z-20">
+              {hasLiveAdNetwork(AD_CONFIG.network) && (
+                <span className="mb-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Live Sponsor Ready
+                </span>
+              )}
               <button
                 type="button"
                 onClick={startAd}
                 disabled={isStarting || isCurrentLocked || currentTierInfo.remaining === 0}
                 aria-label={`Watch ${cfg.label} ad`}
-                className="w-14 h-14 rounded-full bg-white/20 hover:bg-white/30 disabled:opacity-50 disabled:cursor-not-allowed backdrop-blur-md flex items-center justify-center border border-white/30 shadow-lg mb-2 cursor-pointer transition active:scale-95"
+                className="w-14 h-14 rounded-full bg-[#1769D2] hover:bg-[#1558b0] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center border border-white/25 shadow-lg shadow-blue-500/30 mb-2.5 cursor-pointer transition active:scale-95"
               >
-                <Play className="w-6 h-6 text-white ml-1 fill-white" />
+                {hasLiveAdNetwork(AD_CONFIG.network) ? (
+                  <ExternalLink className="w-6 h-6 text-white" />
+                ) : (
+                  <Play className="w-6 h-6 text-white ml-1 fill-white" />
+                )}
               </button>
               <p className="font-bold text-sm text-white drop-shadow-md">
-                Ready to stream {cfg.label} ad ({cfg.duration}s)
+                {hasLiveAdNetwork(AD_CONFIG.network)
+                  ? `Open ${cfg.label} Sponsor Ad (10s)`
+                  : `Ready to stream ${cfg.label} ad (${cfg.duration}s)`}
               </p>
-              <p className="text-[11px] text-zinc-300 mt-0.5">
-                Earn +{currentTierInfo.coinsPerAd} Coins upon stream completion
+              <p className="text-[11px] text-slate-300 mt-0.5 max-w-sm">
+                {hasLiveAdNetwork(AD_CONFIG.network)
+                  ? `Opens the live sponsor page in a new tab. Keep it open 10 seconds to earn +${currentTierInfo.coinsPerAd} Coins.`
+                  : `Earn +${currentTierInfo.coinsPerAd} Coins upon stream completion`}
               </p>
             </div>
           )}

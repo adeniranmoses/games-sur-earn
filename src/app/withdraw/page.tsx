@@ -8,7 +8,6 @@ import { BottomNav } from "@/components/v2/BottomNav";
 import WithdrawClient from "./WithdrawClient";
 
 export const metadata: Metadata = {
-  title: "Withdraw Rewards",
   robots: { index: false, follow: false },
 };
 

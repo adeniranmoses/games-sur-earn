@@ -8,7 +8,6 @@ import { BottomNav } from "@/components/v2/BottomNav";
 import EarnClient from "./EarnClient";
 
 export const metadata: Metadata = {
-  title: "Earn & Arcade",
   robots: { index: false, follow: false },
 };
 

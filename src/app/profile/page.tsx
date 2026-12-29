@@ -9,7 +9,6 @@ import CopyButton from "@/components/CopyButton";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Profile",
   robots: { index: false, follow: false },
 };
 import {
