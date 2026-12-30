@@ -120,7 +120,7 @@ export const AD_CONFIG: AdNetworkConfig = {
   adsterraDirectUrl: process.env.NEXT_PUBLIC_ADSTERRA_DIRECT_URL || "",
   enabledForGames: process.env.NEXT_PUBLIC_GATE_GAMES_WITH_ADS !== "false",
   allowSampleFallback: process.env.NEXT_PUBLIC_ALLOW_SAMPLE_FALLBACK === "true",
-  rewardCoinsPerAd: 50,
+  rewardCoinsPerAd: 1,
 };
 
 // Global typing for browser window ad SDKs

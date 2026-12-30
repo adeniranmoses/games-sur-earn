@@ -4,14 +4,14 @@
  * POST /api/ads/watch  — Records a watched ad, validates daily cap, credits coins
  *
  * Tiers & Coin Rates (configured in schema):
- *   STANDARD = 50 coins/ad  (max 10/day)
- *   GOLD     = 100 coins/ad (max 10/day)
- *   PREMIUM  = 200 coins/ad (max 10/day)
+ *   STANDARD = 1 coin/ad   (max 10/day)
+ *   GOLD     = 2 coins/ad  (max 10/day)
+ *   PREMIUM  = 3 coins/ad  (max 10/day)
  *
  * Max earnings per day from ads:
- *   STANDARD: 500 coins ($0.50)
- *   GOLD:    1000 coins ($1.00)
- *   PREMIUM: 2000 coins ($2.00)
+ *   STANDARD: 10 coins ($0.01)
+ *   GOLD:     20 coins ($0.02)
+ *   PREMIUM:  30 coins ($0.03)
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -25,9 +25,9 @@ import { hasLiveAdNetwork } from "@/lib/ads-config";
 import crypto from "crypto";
 
 const AD_TIERS = {
-  STANDARD: { coinsPerAd: 50,  maxPerDay: 10, duration: 15 },
-  GOLD:     { coinsPerAd: 100, maxPerDay: 10, duration: 20 },
-  PREMIUM:  { coinsPerAd: 200, maxPerDay: 10, duration: 30 },
+  STANDARD: { coinsPerAd: 1, maxPerDay: 10, duration: 15 },
+  GOLD:     { coinsPerAd: 2, maxPerDay: 10, duration: 20 },
+  PREMIUM:  { coinsPerAd: 3, maxPerDay: 10, duration: 30 },
 } as const;
 
 type AdTier = keyof typeof AD_TIERS;

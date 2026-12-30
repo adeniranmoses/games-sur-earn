@@ -415,7 +415,7 @@ export default function AdsClient({
                 {cfg.label} Sponsor Video
               </h3>
               <p className="text-xs text-[#64748B]">
-                +{currentTierInfo.coinsPerAd} Coins &bull; Value ${(currentTierInfo.coinsPerAd / 1000).toFixed(2)} USD
+                +{currentTierInfo.coinsPerAd} Coins &bull; Value ${(currentTierInfo.coinsPerAd / 1000).toFixed(3)} USD
               </p>
             </div>
           </div>

@@ -98,7 +98,7 @@ function GameAdGateModalContent({
 
       const token = sessionTokenRef.current;
       if (token) {
-        // Attempt to claim +50 coins ad reward if user hasn't hit today's ad cap
+        // Attempt to claim +1 coin ad reward if user hasn't hit today's ad cap
         // and wasn't downgraded to game-pass-only fallback after live ad failure
         if (rewardEligibleRef.current && !skipCoinClaimRef.current) {
           const res = await fetch("/api/ads/watch", {
@@ -337,7 +337,7 @@ function GameAdGateModalContent({
                 <span>Unlocking {gameTitle}</span>
                 {showsCoinReward ? (
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    +50 Coins Bonus
+                    +{AD_CONFIG.rewardCoinsPerAd} Coin{AD_CONFIG.rewardCoinsPerAd === 1 ? "" : "s"} Bonus
                   </span>
                 ) : (
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
@@ -488,7 +488,7 @@ function GameAdGateModalContent({
           {showsCoinReward ? (
             <div className="flex items-center gap-1 text-[11px] text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>+50 Coins reward</span>
+              <span>+{AD_CONFIG.rewardCoinsPerAd} Coin{AD_CONFIG.rewardCoinsPerAd === 1 ? "" : "s"} reward</span>
             </div>
           ) : (
             <div className="flex items-center gap-1 text-[11px] text-blue-300 font-semibold bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-xl">
