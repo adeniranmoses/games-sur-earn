@@ -13,9 +13,9 @@ import {
 } from "../ads-config";
 
 const AD_TIERS = {
-  STANDARD: { coinsPerAd: 1, duration: 15 },
-  GOLD:     { coinsPerAd: 2, duration: 20 },
-  PREMIUM:  { coinsPerAd: 3, duration: 30 },
+  STANDARD: { coinsPerAd: 3,  duration: 15 },
+  GOLD:     { coinsPerAd: 5,  duration: 20 },
+  PREMIUM:  { coinsPerAd: 10, duration: 30 },
 } as const;
 
 function signSessionToken(userId: string, tier: string, startedAt: number, nonce: string, secret: string): string {
@@ -166,7 +166,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       monetagZoneId: "12345",
       adsterraDirectUrl: "https://adsterra.example/direct",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     // First impression -> Monetag
@@ -200,7 +200,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       monetagZoneId: "12345",
       adsterraDirectUrl: "https://adsterra.example/direct",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     const pending = triggerLiveAd(config);
@@ -234,7 +234,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       strategy: "fallback",
       adsterraDirectUrl: "https://adsterra.example/direct",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     const pending = triggerLiveAd(config);
@@ -261,7 +261,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       strategy: "fallback",
       adsenseClientId: "ca-pub-123",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     expect(await triggerLiveAd(config)).toBe(false);
@@ -290,7 +290,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       monetagZoneId: "12345",
       adsterraDirectUrl: "https://adsterra.example/direct",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     const result = await triggerLiveAd(config);
@@ -315,7 +315,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       monetagZoneId: "12345",
       adsterraDirectUrl: "https://adsterra.example/direct",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     const result = await triggerLiveAd(config);
@@ -334,7 +334,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       strategy: "fallback",
       adsterraDirectUrl: "https://adsterra.example/direct",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     const detailed = await triggerLiveAdDetailed(config);
@@ -356,7 +356,7 @@ describe("Multi-network Ad Rotation & Fallback (Monetag + Adsterra)", () => {
       networks: ["adsterra"],
       adsterraDirectUrl: "https://adsterra.example/direct",
       enabledForGames: true,
-      rewardCoinsPerAd: 1,
+      rewardCoinsPerAd: 3,
     };
 
     const pending = triggerAdsterraDirectClick(config, 5200);

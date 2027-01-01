@@ -47,27 +47,27 @@ export default async function AdsPage() {
   const initialTiers = [
     {
       tier: "STANDARD" as const,
-      coinsPerAd: 1,
+      coinsPerAd: 3,
       maxPerDay: 10,
       watchedToday: watchedMap["STANDARD"] ?? 0,
       remaining: Math.max(0, 10 - (watchedMap["STANDARD"] ?? 0)),
-      maxDailyCoins: 10,
+      maxDailyCoins: 30,
     },
     {
       tier: "GOLD" as const,
-      coinsPerAd: 2,
+      coinsPerAd: 5,
       maxPerDay: 10,
       watchedToday: watchedMap["GOLD"] ?? 0,
       remaining: Math.max(0, 10 - (watchedMap["GOLD"] ?? 0)),
-      maxDailyCoins: 20,
+      maxDailyCoins: 50,
     },
     {
       tier: "PREMIUM" as const,
-      coinsPerAd: 3,
+      coinsPerAd: 10,
       maxPerDay: 10,
       watchedToday: watchedMap["PREMIUM"] ?? 0,
       remaining: Math.max(0, 10 - (watchedMap["PREMIUM"] ?? 0)),
-      maxDailyCoins: 30,
+      maxDailyCoins: 100,
     },
   ];
 

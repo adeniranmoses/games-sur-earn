@@ -98,7 +98,7 @@ function GameAdGateModalContent({
 
       const token = sessionTokenRef.current;
       if (token) {
-        // Attempt to claim +1 coin ad reward if user hasn't hit today's ad cap
+        // Attempt to claim standard ad reward coins if user hasn't hit today's ad cap
         // and wasn't downgraded to game-pass-only fallback after live ad failure
         if (rewardEligibleRef.current && !skipCoinClaimRef.current) {
           const res = await fetch("/api/ads/watch", {
