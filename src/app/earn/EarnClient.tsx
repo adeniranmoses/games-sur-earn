@@ -2,10 +2,15 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Image from "next/image";
-import { Coins, Loader2, ExternalLink, CheckCircle2, RefreshCw } from "lucide-react";
+import { Coins, Loader2, ExternalLink, CheckCircle2, RefreshCw, Play, Ticket } from "lucide-react";
 import PartnerWalls from "@/components/gpt/PartnerWalls";
 import { ArcadeHub } from "@/components/games/ArcadeHub";
 import { Leaderboard } from "@/components/gpt/Leaderboard";
+import {
+  DailyWatchRateModal,
+  type WatchRateStatus,
+} from "@/components/gpt/DailyWatchRateModal";
+import { DAILY_WATCH_RATE_CONFIG } from "@/lib/daily-watch-rate-config";
 
 interface OfferMilestone {
   id: string;
@@ -95,6 +100,31 @@ export default function EarnClient({
   const [bitlabsError, setBitlabsError] = useState<string | null>(null);
   const [bitlabsConfigured, setBitlabsConfigured] = useState<boolean>(true);
   const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
+  const [watchRateStatus, setWatchRateStatus] = useState<WatchRateStatus>({
+    utcDate: "",
+    batchesCompleted: 0,
+    maxDailyBatches: DAILY_WATCH_RATE_CONFIG.maxDailyBatches,
+    adsPerBatch: DAILY_WATCH_RATE_CONFIG.adsPerBatch,
+    adsCompleted: 0,
+    maxDailyAds: DAILY_WATCH_RATE_CONFIG.maxDailyAds,
+    coinsPerBatch: DAILY_WATCH_RATE_CONFIG.coinsPerBatch,
+    ticketsPerBatch: DAILY_WATCH_RATE_CONFIG.ticketsPerBatch,
+    remainingBatches: DAILY_WATCH_RATE_CONFIG.maxDailyBatches,
+  });
+  const [showWatchRateModal, setShowWatchRateModal] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/tasks/watch-rate", { cache: "no-store", signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.batchesCompleted === "number") {
+          setWatchRateStatus(data);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const applyBitlabsResult = useCallback(
     (result: { configured: boolean; offers: Offer[]; error: string | null }) => {
@@ -145,20 +175,34 @@ export default function EarnClient({
   }, [applyBitlabsResult]);
 
   const combinedOffers = useMemo(() => {
+    // Hide unlinked "Watch & Rate Video Advertisements" placeholder since it is now
+    // replaced by the real Daily Watch & Rate mission card below.
+    const visibleDbOffers = offers.filter((o) => {
+      const isLegacyWatchRate =
+        !isSafeHttpUrl(o.externalUrl) &&
+        o.title.toLowerCase().includes("watch & rate video");
+      return !isLegacyWatchRate;
+    });
+
     if (bitlabsOffers.length > 0) {
       // Keep admin-configured DB offers with tracking links alongside live BitLabs offers;
       // hide unlinked preview placeholders once live offers are available.
-      const linkedDbOffers = offers.filter((o) => isSafeHttpUrl(o.externalUrl));
+      const linkedDbOffers = visibleDbOffers.filter((o) => isSafeHttpUrl(o.externalUrl));
       return [...bitlabsOffers, ...linkedDbOffers];
     }
-    return offers;
+    return visibleDbOffers;
   }, [bitlabsOffers, offers]);
 
-  const categories = ["ALL", "GAME", "SURVEY", "APP", "VIDEO", "SIGNUP"];
+  const categories = ["ALL", "DAILY", "GAME", "SURVEY", "APP", "VIDEO", "SIGNUP"];
+
+  const showDailyWatchRateCard =
+    selectedCategory === "ALL" || selectedCategory === "DAILY" || selectedCategory === "VIDEO";
 
   const filteredOffers =
     selectedCategory === "ALL"
       ? combinedOffers
+      : selectedCategory === "DAILY"
+      ? []
       : combinedOffers.filter((o) => o.category === selectedCategory);
 
   const selectedLaunchUrl = selectedOffer
@@ -315,7 +359,89 @@ export default function EarnClient({
 
         {/* Offer Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {filteredOffers.length === 0 ? (
+          {/* Separate Daily Watch & Rate Video Ads Mission (does not affect /ads) */}
+          {showDailyWatchRateCard && (
+            <div className="group relative flex flex-col justify-between p-4 rounded-2xl bg-white border border-[#BFDBFE] hover:border-[#1769D2]/60 hover:shadow-sm transition-all duration-200">
+              <div>
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#1769D2] text-white">
+                      DAILY
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#EAF3FF] text-[#1769D2]">
+                      VIDEO
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-[#64748B] font-semibold shrink-0">
+                    {watchRateStatus.adsCompleted}/{watchRateStatus.maxDailyAds} ads today
+                  </span>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-[#EAF3FF] text-[#1769D2] flex items-center justify-center shrink-0">
+                    <Play className="w-5 h-5 ml-0.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-[#102A43]">
+                      Watch &amp; Rate Video Advertisements
+                    </h3>
+                    <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                      Watch 5 short sponsor ads + 1 quick star rating per batch (up to 4 batches / 20 ads daily).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-[#64748B] mb-1">
+                    <span>
+                      Batch {watchRateStatus.batchesCompleted}/{watchRateStatus.maxDailyBatches} completed
+                    </span>
+                    <span>Resets midnight UTC</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#EAF3FF] overflow-hidden">
+                    <div
+                      className="h-full bg-[#1769D2] transition-all duration-300"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (watchRateStatus.adsCompleted / watchRateStatus.maxDailyAds) * 100
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-[#E2E8F0] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-bold text-[#1769D2]">
+                    +{watchRateStatus.coinsPerBatch} Coins
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
+                    <Ticket className="w-3 h-3" /> +{watchRateStatus.ticketsPerBatch} Ticket
+                  </span>
+                  <span className="text-[10px] text-[#64748B]">/batch</span>
+                </div>
+
+                {watchRateStatus.remainingBatches > 0 ? (
+                  <button
+                    onClick={() => setShowWatchRateModal(true)}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#1769D2] hover:bg-[#1558b0] text-white font-bold text-xs transition-all shadow-xs active:scale-95 cursor-pointer shrink-0"
+                  >
+                    Start Batch {watchRateStatus.batchesCompleted + 1}/{watchRateStatus.maxDailyBatches}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Done Today
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {filteredOffers.length === 0 && !showDailyWatchRateCard ? (
             <div className="col-span-full py-12 text-center text-[#64748B] text-xs bg-white rounded-2xl border border-[#E2E8F0]">
               No tasks currently available in this category. Check back shortly!
             </div>
@@ -396,6 +522,24 @@ export default function EarnClient({
           )}
         </div>
       </section>
+
+      {/* ── Daily Watch & Rate Video Ads Modal ── */}
+      {showWatchRateModal && (
+        <DailyWatchRateModal
+          isOpen={showWatchRateModal}
+          batchNumber={Math.min(
+            watchRateStatus.maxDailyBatches,
+            watchRateStatus.batchesCompleted + 1
+          )}
+          onClose={() => setShowWatchRateModal(false)}
+          onCompleted={(next) => {
+            setWatchRateStatus((prev) => ({
+              ...prev,
+              ...next,
+            }));
+          }}
+        />
+      )}
 
       {/* ── Task Details / Completion Modal ── */}
       {selectedOffer && (
